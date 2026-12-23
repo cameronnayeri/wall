@@ -1,0 +1,26 @@
+# Writes to the database once a day, even if the iPad is off, so Supabase stays active.
+name: Keep the database awake
+on:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  beat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write to the database
+        run: |
+          url=$(sed -n "s/^ *url: *'\([^']*\)'.*/\1/p" config.js)
+          key=$(sed -n "s/^ *key: *'\([^']*\)'.*/\1/p" config.js)
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "config.js has no Supabase details yet"; exit 0; fi
+          curl --fail-with-body -sS --retry 5 --retry-delay 20 --retry-all-errors -X POST "${url%/}/rest/v1/rpc/keep_awake" -H "apikey: $key" -H "Content-Type: application/json" -d '{}'
+      - name: Stop GitHub from pausing this schedule
+        # GitHub turns off schedules in public repos after 60 quiet days. This resets that clock.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-awake.yml/enable"
