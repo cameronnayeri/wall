@@ -235,10 +235,11 @@
   let picture = null;
   function draw() {
     if (isPhone) return phone();
+    main.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; });
     main.innerHTML = (PAGES[W.page] || PAGES.home)(W.q);
     photos(main);
     const pic = main.querySelector('.home .pic');
-    if (pic) { if (picture) pic.appendChild(copy(picture.canvas)); else { const c = document.createElement('canvas'); c.width = 800; c.height = 2732; lines(c, 40); pic.appendChild(c); } }
+    if (pic) { if (picture) pic.appendChild(copy(picture.strip)); else { const c = document.createElement('canvas'); c.width = 800; c.height = 2732; lines(c, 40); pic.appendChild(c); } }
   }
 
   // ---- idle screens
@@ -294,11 +295,12 @@
   async function art(kind) {
     const g = await Feeds.next(kind);
     if (!g) throw new Error('no picture');
-    picture = g; showing(g.pic);
-    const p = g.pic, c = copy(g.canvas);
-    if (kind === 'arena') return { html: '<div class="find"><p class="s g">Are.na<br>' + esc(p.channel || '') + '</p><div data-canvas></div></div>', canvas: c };
+    if (g.strip) picture = g;
+    showing(g.pic);
+    const p = g.pic, c = g.canvas;
+    if (kind === 'arena') return { html: '<div class="find"><p class="s g">Are.na<br>' + esc(p.channel || '') + '</p><div data-canvas></div></div>', id: p.id, canvas: c };
     const f = Math.min(912 / c.width, 1010 / c.height); c.style.width = Math.round(c.width * f) + 'px';
-    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc([p.artist, p.title, p.made].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', canvas: c };
+    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc([p.artist, p.title, p.made].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c };
   }
   function lines(c, t) {
     const g = c.getContext('2d');
@@ -337,7 +339,7 @@
         const k = only || (n === 5 || !bag.length ? 'pattern' : bag[Math.floor(Math.random() * bag.length)]);
         try {
           const s = await SAVERS[k].make();
-          shown = { kind: k, at: Date.now(), open: s.open, night };
+          shown = { kind: k, at: Date.now(), open: s.open, night, id: s.id };
           const d = document.createElement('div'); d.className = 'page';
           d.innerHTML = s.html + (night ? '<p class="night" data-clock>' + clock() + '</p>' : foot());
           if (night) d.innerHTML += '<div style="position:absolute;right:56px;bottom:62px" class="nx">' + xo(today()) + '</div>';
@@ -346,7 +348,7 @@
           const was = saver.firstChild;
           d.style.cssText = 'opacity:0;transition:opacity 1.4s;background:#000';
           saver.appendChild(d); d.offsetWidth; d.style.opacity = 1;
-          setTimeout(() => { if (was) was.remove(); }, 1600);
+          setTimeout(() => { if (was) { was.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; }); was.remove(); } }, 1600);
           if (s.after) s.after(d);
           if (W.page === 'home' && W.saver) draw();
           break;
@@ -457,7 +459,7 @@
     month(d) { if (isPhone) { P.m = months(P.m || today().slice(0, 7) + '-01', Number(d.n)); P.day = P.m; phone(); } else { W.q = { m: months(W.q.m || today().slice(0, 7) + '-01', Number(d.n)) }; draw(); } },
     day(d) { if (!isPhone && W.page === 'home') to('month?m=' + d.day.slice(0, 7) + '-01&day=' + d.day); else if (isPhone) { P.day = d.day; P.m = d.day.slice(0, 7) + '-01'; phone(); } else { W.q = { m: W.q.m, day: W.q.day === d.day ? '' : d.day }; draw(); } },
     keep(d) { const p = ls.get('shown', []).find((i) => i.id === d.id), k = Store.get('pic-' + d.id); Store.put('pic', { keep: !(k && k.data.keep), pic: p }, 'pic-' + d.id); },
-    hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (picture && picture.pic.id === d.id && shown) shown.at = 0; back(); },
+    hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (picture && picture.pic.id === d.id) picture = null; if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
     hour(d) { const o = {}; o[d.k] = (conf()[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },

@@ -78,8 +78,8 @@
         const o = await json('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + i).catch(() => null);
         if (!o) continue;
         seen.push(i); ls.set('met.seen', seen.slice(-4000));
-        if (!o.isPublicDomain || !o.primaryImageSmall || o.isHighlight || FAMOUS.test(o.artistDisplayName) || DULL.test(o.title + ' ' + o.objectName)) continue;
-        return { id: 'met-' + i, from: 'The Met', src: o.primaryImage || o.primaryImageSmall, small: o.primaryImageSmall, artist: o.artistDisplayName || o.culture || '', title: o.title, made: o.objectDate, medium: o.medium };
+        if (!o.isPublicDomain || !o.primaryImage || !o.primaryImageSmall || o.isHighlight || FAMOUS.test(o.artistDisplayName) || DULL.test(o.title + ' ' + o.objectName)) continue;
+        return { id: 'met-' + i, from: 'The Met', src: o.primaryImage, small: o.primaryImageSmall, artist: o.artistDisplayName || o.culture || '', title: o.title, made: o.objectDate, medium: o.medium };
       }
     }
     return null;
@@ -93,8 +93,8 @@
   function arenaImage(b) {
     const i = b && b.image;
     if (!i) return null;
-    const u = (x) => typeof x === 'string' ? x : x && (x.src_2x || x.src || x.url), src = u(i.large) || u(i.display) || i.src || u(i.original);
-    return src && { src, small: u(i.small) || u(i.thumb) || src };
+    const u = (x) => typeof x === 'string' ? x : x && (x.src_2x || x.src || x.url), src = u(i.original) || i.src || u(i.large) || u(i.display);
+    return src && { src, small: u(i.medium) || u(i.display) || u(i.small) || src };
   }
   async function arena() {
     const all = channels().slice().sort(() => Math.random() - 0.5);
@@ -134,23 +134,37 @@
       i.src = src;
     });
   }
-  async function canvas(p) {
-    let i;
-    try { i = await load(p.src, 45000); } catch (e) { if (!p.small || p.small === p.src) throw e; i = await load(p.small, 20000); }
-    const f = Math.min(1, 1824 / i.naturalWidth, 2100 / i.naturalHeight), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(i.naturalWidth * f)); c.height = Math.max(1, Math.round(i.naturalHeight * f));
-    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
-    i.src = '';
+  // Screen pixels each spot needs: the whole picture on the idle screen, and the tall strip on Home.
+  const SPOT = { met: [1824, 2020], arena: [1216, 2020] }, STRIP = [800, 2732], STRETCH = 1.3;
+  function draw(i, w, h, sx, sy, sw, sh) {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    g.imageSmoothingQuality = 'high'; g.drawImage(i, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
+  }
+  // Always from the full-size file. Gives nothing back when that file is too small to look sharp.
+  async function canvas(p, kind) {
+    const i = await load(p.src, 60000), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[kind][0] / w, SPOT[kind][1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
+    if (fit > STRETCH) { i.src = ''; return null; }
+    const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null };
+    // Only sharp pictures that are not too wide get cropped.
+    if (fill <= STRETCH && w / h <= 1.5) { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
+    i.src = '';
+    return got;
   }
 
   // One picture is always loaded ahead, so changes are instant.
   const ahead = {}, loading = {};
   async function fetchOne(kind) {
     const kept = Store.all('pic').filter((p) => p.data.keep && p.data.pic && (p.data.pic.id.indexOf('arena') === 0) === (kind === 'arena'));
-    let p = kept.length && Math.random() < 0.15 ? pick(kept).data.pic : null;
-    if (!p) p = await (kind === 'arena' ? arena() : met());
-    return p && { pic: p, canvas: await canvas(p) };
+    let err = null;
+    for (let n = 0; n < 5; n++) {
+      const p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await (kind === 'arena' ? arena() : met());
+      if (!p) break;
+      try { const c = await canvas(p, kind); if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
+    }
+    if (err) throw err;
+    return null;
   }
   async function next(kind) {
     const got = ahead[kind]; ahead[kind] = null;

@@ -179,7 +179,7 @@
     const src = URL.createObjectURL(file);
     try {
       const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That photo could not be read')); i.src = src; });
-      const f = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      const f = Math.min(1, 2750 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
