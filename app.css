@@ -79,6 +79,15 @@ input{user-select:text;-webkit-user-select:text}
 .step{display:grid;grid-template-columns:304px 1fr 72px 72px;align-items:center}
 .step button{height:52px;font-size:40px;text-align:right}
 
+/* the month, small, on Home */
+.cal>button{min-height:44px;font-size:22px;line-height:30px}
+.home .month{row-gap:0;font-size:22px;line-height:28px;margin-right:-24px}
+.home .month>.s{font-size:15px;line-height:26px}
+.home .month button{height:52px}
+.home .month .now b{width:36px;height:36px;margin:-4px 0 0 -7px}
+.home .month .xo{font-size:12px;line-height:12px;left:1px;top:38px}
+.home .month .now .xo{top:45px}
+
 /* ---- idle screens */
 .foot{display:grid;grid-template-columns:456px 304px 152px;row-gap:12px}
 .foot h1,.foot .f{font-size:44px;line-height:50px;letter-spacing:-1px}

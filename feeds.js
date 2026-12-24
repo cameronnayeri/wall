@@ -40,56 +40,71 @@
     return o;
   }
 
-  // ---- pictures that ship with the app, for when there is no internet
-  const own = [
-    ['wheat-field', 'Vincent van Gogh', 'Wheat Field with Cypresses', '1889', 'Oil on canvas'],
-    ['houses', 'Vincent van Gogh', 'Houses and Figure', '1890', 'Oil on canvas'],
-    ['great-wave', 'Katsushika Hokusai', 'Under the Wave off Kanagawa', 'About 1830', 'Woodblock print'],
-    ['olive-trees', 'Vincent van Gogh', 'Olive Trees', '1889', 'Oil on canvas'],
-    ['night-cafe', 'Vincent van Gogh', 'The Night Café', '1888', 'Oil on canvas'],
-    ['starry-night', 'Vincent van Gogh', 'The Starry Night', '1889', 'Oil on canvas']
-  ].map((a) => ({ id: 'own-' + a[0], from: 'Saved on this iPad', src: 'art/' + a[0] + '.jpg', artist: a[1], title: a[2], made: a[3], medium: a[4] }));
-
   const hidden = (id) => { const p = Store.get('pic-' + id); return !!(p && p.data.hide); };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-  // ---- the Met: well-known works from seven departments
-  const DEPTS = [11, 6, 9, 21, 19, 14, 1];
-  async function metIds(d) {
-    const k = 'met.' + d, old = ls.get(k, null);
-    if (old && Date.now() - old.at < 14 * 864e5) return old.ids;
+  // ---- the Met: odd corners of the collection, never the famous things.
+  // Each line is a search: words, then the department (6 Asian, 9 drawings and prints, 19 photographs, 14 Islamic,
+  // 18 instruments, 12 sculpture and decorative arts, 4 armor, 5 Oceania, Africa and the Americas, 1 American, 8 costume).
+  const THEMES = [
+    ['alphabet letters', 9], ['typography', 9], ['trade card', 9], ['poster', 9], ['ornament grotesque', 9], ['lace pattern book', 9], ['fireworks', 9], ['anatomy', 9],
+    ['skeleton', 9], ['monster', 9], ['perspective geometry', 9], ['costume design', 9], ['wallpaper', 9], ['textile design', 9], ['playing cards', 9], ['valentine', 9], ['map', 9], ['machine', 9], ['insects', 9],
+    ['netsuke', 6], ['inro', 6], ['kimono', 6], ['ghost', 6], ['textile', 6], ['Noh mask', 6], ['tea bowl', 6], ['album of birds', 6], ['frog', 6], ['Korea', 6], ['robe', 6], ['surimono', 6], ['stencil', 6],
+    ['calligraphy', 14], ['tile', 14], ['carpet', 14], ['ceramic bowl inscription', 14], ['astrolabe', 14],
+    ['cyanotype', 19], ['x-ray', 19], ['botanical', 19], ['moon', 19], ['street', 19], ['interior', 19], ['motion study', 19], ['machine', 19], ['clouds', 19],
+    ['helmet', 4], ['clock', 12], ['automaton', 12], ['chair', 12], ['textile sample', 12], ['glass', 12], ['snuffbox', 12], ['quilt', 1], ['weathervane', 1], ['chair', 1], ['glass vase', 1],
+    ['mask', 5], ['textile', 5], ['feather', 5], ['gold ornament', 5], ['guitar', 18], ['harp', 18], ['shoes', 8], ['hat', 8]
+  ];
+  const FAMOUS = /van gogh|monet|manet\b|renoir|degas|c[ée]zanne|rembrandt|vermeer|gauguin|seurat|toulouse|picasso|matisse|klimt|botticelli|leonardo|michelangelo|raphael|raffaello|caravaggio|el greco|vel[áa]zquez|turner|sargent|whistler|homer|cassatt|leutze|hokusai|hiroshige|d[üu]rer|goya|bruegel|warhol|hopper|o.keeffe/i;
+  const DULL = /fragment|sherd|\bcoin\b|scarab|\bbead\b|\bseal\b|manuscript leaf|title page|frontispiece|portrait of|virgin|crucifi|\bbutton\b/i;
+  async function metIds(t) {
+    const k = 'theme.' + t.join('.'), old = ls.get(k, null);
+    if (old && Date.now() - old.at < 30 * 864e5) return old.ids;
     try {
-      const j = await json('https://collectionapi.metmuseum.org/public/collection/v1.1/search?departmentId=' + d + '&isHighlight=true&hasImages=true&limit=500');
+      const j = await json('https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&q=' + encodeURIComponent(t[0]) + '&departmentId=' + t[1] + '&dateBegin=-3000&dateEnd=1929&limit=250');
       ls.set(k, { at: Date.now(), ids: j.objectIDs || [] });
       return j.objectIDs || [];
     } catch (e) { if (old) return old.ids; throw e; }
   }
   async function met() {
-    const seen = ls.get('met.seen', []);
-    for (let n = 0; n < 8; n++) {
-      const ids = await metIds(pick(DEPTS)), fresh = ids.filter((i) => seen.indexOf(i) < 0 && !hidden('met-' + i));
-      if (!fresh.length) { if (ids.length) ls.set('met.seen', seen.filter((i) => ids.indexOf(i) < 0)); continue; }
-      const i = pick(fresh); seen.push(i); ls.set('met.seen', seen.slice(-1500));
-      const o = await json('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + i).catch(() => null);
-      if (!o || !o.isPublicDomain || !o.primaryImageSmall) continue;
-      return { id: 'met-' + i, from: 'The Met', src: o.primaryImage || o.primaryImageSmall, small: o.primaryImageSmall, artist: o.artistDisplayName || o.culture || '', title: o.title, made: o.objectDate, medium: o.medium };
+    const seen = ls.get('met.seen', []), last = ls.get('met.themes', []);
+    // A different subject each time, and never the same thing twice until thousands have gone by.
+    for (let n = 0; n < 6; n++) {
+      const t = pick(THEMES.filter((x) => last.indexOf(x.join('.')) < 0));
+      last.push(t.join('.')); ls.set('met.themes', last.slice(-30));
+      const ids = (await metIds(t)).filter((i) => seen.indexOf(i) < 0 && !hidden('met-' + i));
+      for (let m = 0; m < 8 && ids.length; m++) {
+        const i = ids.splice(Math.floor(Math.random() * ids.length), 1)[0];
+        const o = await json('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + i).catch(() => null);
+        if (!o) continue;
+        seen.push(i); ls.set('met.seen', seen.slice(-4000));
+        if (!o.isPublicDomain || !o.primaryImageSmall || o.isHighlight || FAMOUS.test(o.artistDisplayName) || DULL.test(o.title + ' ' + o.objectName)) continue;
+        return { id: 'met-' + i, from: 'The Met', src: o.primaryImage || o.primaryImageSmall, small: o.primaryImageSmall, artist: o.artistDisplayName || o.culture || '', title: o.title, made: o.objectDate, medium: o.medium };
+      }
     }
     return null;
   }
 
   // ---- Are.na
-  const channels = () => { const c = Store.get('arena'); return (c && c.data.slugs) || []; };
+  // A few to start with. Add and remove them on a phone, under More.
+  const START = ['utopian-scholastic', 'packaging-cfvkhoiclz8', 'objects-fsymtckymqo', 'furniture-objects-ynmc18dyhak', 'collection-shapes-objects-and-spaces'];
+  const channels = () => { const c = Store.get('arena'); return (c && c.data.slugs) || START; };
   const slug = (t) => { const m = String(t).trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop(); return /^[\w-]+$/.test(m || '') ? m : ''; };
   function arenaImage(b) {
     const i = b && b.image;
     if (!i) return null;
-    const u = (x) => x && (x.src_2x || x.src || x.url), src = u(i.large) || u(i.display) || i.src || u(i.original);
+    const u = (x) => typeof x === 'string' ? x : x && (x.src_2x || x.src || x.url), src = u(i.large) || u(i.display) || i.src || u(i.original);
     return src && { src, small: u(i.small) || u(i.thumb) || src };
   }
   async function arena() {
-    const all = channels();
-    if (!all.length) return null;
-    const s = pick(all), n = ls.get('arena.pages.' + s, 1), page = 1 + Math.floor(Math.random() * n);
+    const all = channels().slice().sort(() => Math.random() - 0.5);
+    let err = null;
+    for (const s of all.slice(0, 4)) try { const p = await arenaFrom(s); if (p) return p; } catch (e) { err = e; }
+    if (err) throw err;
+    return null;
+  }
+  async function arenaFrom(s) {
+    const n = ls.get('arena.pages.' + s, 1), page = 1 + Math.floor(Math.random() * n);
     let list, pages = 1;
     try {
       const j = await json('https://api.are.na/v3/channels/' + s + '/contents?per=50&page=' + page);
@@ -138,20 +153,17 @@
     return p && { pic: p, canvas: await canvas(p) };
   }
   async function next(kind) {
-    let got = ahead[kind]; ahead[kind] = null;
-    if (!got && !loading[kind]) prepare(kind);
-    if (!got && kind === 'met') {
-      const ok = own.filter((p) => !hidden(p.id)), n = ls.get('own.n', 0);
-      ls.set('own.n', n + 1);
-      const p = (ok.length ? ok : own)[n % (ok.length || own.length)];
-      try { got = { pic: p, canvas: await canvas(p) }; } catch (e) { return null; }
-    }
-    if (got) prepare(kind);
+    const got = ahead[kind]; ahead[kind] = null;
+    prepare(kind);
     return got;
   }
+  const state = {}, tried = {};
   function prepare(kind) {
-    if (ahead[kind] || loading[kind]) return;
-    loading[kind] = fetchOne(kind).then((g) => { ahead[kind] = g; }, () => {}).then(() => { loading[kind] = null; });
+    if (ahead[kind] || loading[kind] || Date.now() - (tried[kind] || 0) < 60000) return;
+    loading[kind] = fetchOne(kind).then((g) => {
+      ahead[kind] = g; state[kind] = g ? 'Working' : 'Nothing found yet';
+      if (!g) tried[kind] = Date.now();
+    }, () => { state[kind] = 'Can\u2019t reach it'; tried[kind] = Date.now(); }).then(() => { loading[kind] = null; if (ahead[kind]) App.pictureReady(kind); });
   }
-  window.Feeds = { weather, now, words, next, prepare, ready: (k) => k === 'met' || !!ahead[k], channels, slug, own };
+  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: (k) => state[k] || 'Loading', channels, slug };
 })();

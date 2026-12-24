@@ -44,5 +44,5 @@ Open the link, Share > Add to Home Screen, sign in with the same login.
 
 ## Where things come from
 
-Weather: Open-Meteo. Art: the Met's open collection, public-domain works only. Finds: Are.na, from public channels you add on a phone under More.
+Weather: Open-Meteo. Art: the Met's open collection, public-domain works only, picked at random from the subjects in `THEMES` in `feeds.js`, leaving out its famous works. Finds: Are.na, from the public channels listed on a phone under More.
 The font is Switzer, by Indian Type Foundry.

@@ -31,7 +31,7 @@
   const xo = (k) => '<span class="xo" aria-label="' + mark(k) + ' day">' + mark(k) + '</span>';
 
   // ---- settings
-  const DEF = { off: {}, every: 20, morning: 8, day: 11, evening: 18, night: 22, black: 0.5 };
+  const DEF = { off: {}, every: 10, morning: 8, day: 11, evening: 18, night: 22, black: 0.5 };
   const conf = () => Object.assign({}, DEF, (Store.get('settings') || { data: {} }).data);
   const SHOW = [['met', 'The Met'], ['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['pattern', 'Moving patterns'], ['note', 'Notes'], ['count', 'Counts'], ['weather', 'Weather']];
   const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60));
@@ -120,7 +120,7 @@
 
   // ==================================================== the wall
   const W = { page: 'home', q: {}, saver: true, hist: [] };
-  let main, saver, dim, touched = 0, woke = 0, slept = 0, shown = null, turn = ls.get('turn', 0), changing = false, patternId = 0;
+  let main, saver, dim, touched = 0, woke = 0, slept = 0, shown = null, changing = false, patternId = 0;
 
   const NAV = [['home', 'Home'], ['todo', 'To do'], ['shopping', 'Shopping'], ['week', 'Calendar'], ['weather', 'Weather'], ['pictures', 'Pictures'], ['settings', 'Settings']];
   const nav = (cur) => '<div class="nav">' + NAV.map((n) => go(n[0], n[1], n[0] === cur ? 'on' : '')).join('') + '</div>';
@@ -130,10 +130,10 @@
 
   const PAGES = {
     home() {
-      const w = Feeds.now(), list = todays(), soon = events(add(today(), 0), add(today(), 14)).slice(0, 3);
+      const w = Feeds.now(), list = todays(), soon = events(add(today(), 0), add(today(), 14)).slice(0, 2), first = today().slice(0, 7) + '-01';
       const mid = offline() ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '';
-      const l = list.length ? '<div class="col">' + (list.every((i) => i.on) ? '<p class="none">Nothing left today</p>' : list.slice(0, 6).map(row).join('')) + (list.length > 6 ? go('todo', (list.length - 6) + ' more', 'g') : '') + '</div>' : '<p class="none">Nothing to do today</p>';
-      return '<div class="home"><button class="pic" data-act="rest" aria-label="Show the idle screen"></button><div class="side"><div class="col" style="gap:10px"><h1 class="clock" data-clock>' + clock() + '</h1><span>' + DAY[date(today()).getDay()] + ', ' + MON[date(today()).getMonth()] + ' ' + date(today()).getDate() + ' &nbsp;' + xo(today()) + '</span><span class="g">' + (w ? esc(w.temp + ', ' + (w.next || w.word).toLowerCase()) : '&nbsp;') + '</span></div>' + mid + l +
+      const l = list.length ? '<div class="col">' + (list.every((i) => i.on) ? '<p class="none">Nothing left today</p>' : list.slice(0, 4).map(row).join('')) + (list.length > 4 ? go('todo', (list.length - 4) + ' more', 'g') : '') + '</div>' : '<p class="none">Nothing to do today</p>';
+      return '<div class="home"><button class="pic" data-act="rest" aria-label="Show the idle screen"></button><div class="side"><div class="col" style="gap:10px"><h1 class="clock" data-clock>' + clock() + '</h1><span>' + DAY[date(today()).getDay()] + ', ' + MON[date(today()).getMonth()] + ' ' + date(today()).getDate() + ' &nbsp;' + xo(today()) + '</span><span class="g">' + (w ? esc(w.temp + ', ' + (w.next || w.word).toLowerCase()) : '&nbsp;') + '</span></div>' + mid + l + '<div class="cal">' + go('month', MON[date(first).getMonth()], 'g') + monthGrid(first, '') + '</div>' +
         (soon.length ? '<div class="soon">' + soon.map((e) => '<span>' + near(e.data.date) + '</span><span>' + esc(e.data.text) + (e.data.time ? ', ' + time(e.data.time) : '') + '</span>').join('') + '</div>' : '') +
         '<div class="links">' + NAV.slice(1).map((n) => go(n[0], n[1])).join('') + '</div></div></div>';
     },
@@ -187,7 +187,7 @@
         w.days.filter((d) => d.date > today()).slice(0, 4).map((d) => '<span>' + DAY[date(d.date).getDay()] + '</span><span class="g">' + Feeds.words(d.code) + '</span><span>' + d.hi + '° ' + d.lo + '°</span>').join('') + '</div>' + nav('weather'));
     },
     pictures() {
-      const l = ls.get('shown', []).filter((p) => { const x = Store.get('pic-' + p.id); return !(x && x.data.hide); }).slice(0, 9);
+      const l = ls.get('shown', []).filter((p) => { if (/^own-/.test(p.id)) return false; const x = Store.get('pic-' + p.id); return !(x && x.data.hide); }).slice(0, 9);
       return page(head('Pictures', '<span class="g">Shown lately</span>') + '<div class="tiles" style="min-height:990px;align-content:start">' + l.map((p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"')).join('') + (l.length ? '' : '<p class="none">Nothing yet</p>') + '</div>' + nav('pictures'));
     },
     picture(q) {
@@ -214,7 +214,7 @@
       const c = conf(), s = Store.status(), st = !s.cloud ? 'Only on this device' : !s.signedIn ? 'Signed out' : s.failing ? 'No connection' : s.waiting ? 'Saving' : 'Up to date';
       const time = (n, l) => '<div class="step"><span class="g">' + (n === 'morning' ? 'Brightness' : '') + '</span><span>' + l + ' <span class="g">&nbsp;' + hour(c[n]) + '</span></span>' + btn('hour', '−', '', ' data-k="' + n + '" data-n="-0.5" aria-label="Earlier"') + btn('hour', '+', '', ' data-k="' + n + '" data-n="0.5" aria-label="Later"') + '</div>';
       return page(head('Settings', btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
-        time('morning', 'Morning, soft') + time('day', 'Day, full') + time('evening', 'Evening, dim') + time('night', 'Night, very dim') + time('black', 'Black') + '</div>' + rows([['Saved', st]]) + nav('settings'));
+        time('morning', 'Morning, soft') + time('day', 'Day, full') + time('evening', 'Evening, dim') + time('night', 'Night, very dim') + time('black', 'Black') + '</div>' + rows([['Saved', st], ['The Met', Feeds.state('met')], ['Are.na', Feeds.state('arena')]]) + nav('settings'));
     }
   };
 
@@ -238,7 +238,7 @@
     main.innerHTML = (PAGES[W.page] || PAGES.home)(W.q);
     photos(main);
     const pic = main.querySelector('.home .pic');
-    if (pic && picture) pic.appendChild(copy(picture.canvas));
+    if (pic) { if (picture) pic.appendChild(copy(picture.canvas)); else { const c = document.createElement('canvas'); c.width = 800; c.height = 2732; lines(c, 40); pic.appendChild(c); } }
   }
 
   // ---- idle screens
@@ -254,7 +254,7 @@
   const ago = (d) => { const n = Number(today().slice(0, 4)) - Number(d.slice(0, 4)); return d.slice(5) === today().slice(5) && n > 0 ? (n === 1 ? 'One year' : n + ' years') + ' ago today' : MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4); };
 
   const SAVERS = {
-    met: { can: () => true, make: () => art('met') },
+    met: { can: () => Feeds.ready('met'), make: () => art('met') },
     arena: { can: () => Feeds.channels().length > 0 && Feeds.ready('arena'), make: () => art('arena') },
     booth: {
       can: () => groups('booth').length > 0,
@@ -300,17 +300,19 @@
     const f = Math.min(912 / c.width, 1010 / c.height); c.style.width = Math.round(c.width * f) + 'px';
     return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc([p.artist, p.title, p.made].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', canvas: c };
   }
+  function lines(c, t) {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath();
+    for (let j = 0; j * 96 < c.height; j++) for (let i = 0; i * 96 < c.width; i++) {
+      const x = 48 + i * 96, y = 48 + j * 96, a = Math.sin(i * 0.31 + t) * 1.5 + Math.cos(j * 0.27 - t * 0.7) * 1.5 + Math.sin((i + j) * 0.14 + t * 0.4), dx = Math.cos(a) * 38, dy = Math.sin(a) * 38;
+      g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy);
+    }
+    g.stroke();
+  }
   function pattern(el) {
-    const c = el.querySelector('.pat'), g = c.getContext('2d'), me = ++patternId, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const c = el.querySelector('.pat'), me = ++patternId, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let t = Math.random() * 100, last = 0;
-    const paint = () => {
-      g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath();
-      for (let j = 0; j < 21; j++) for (let i = 0; i < 19; i++) {
-        const x = 48 + i * 96, y = 48 + j * 96, a = Math.sin(i * 0.31 + t) * 1.5 + Math.cos(j * 0.27 - t * 0.7) * 1.5 + Math.sin((i + j) * 0.14 + t * 0.4), dx = Math.cos(a) * 38, dy = Math.sin(a) * 38;
-        g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy);
-      }
-      g.stroke();
-    };
+    const paint = () => lines(c, t);
     paint();
     const loop = (now) => {
       if (me !== patternId || !c.isConnected) return;
@@ -320,18 +322,19 @@
     if (!still) requestAnimationFrame(loop);
   }
 
+  const wantPictures = () => ['met', 'arena'].forEach((k) => { if (!conf().off[k] && (k === 'met' || Feeds.channels().length)) Feeds.prepare(k); });
   async function change(only) {
     if (changing) return;
     changing = true;
     try {
       const off = conf().off, night = part() === 'night' || part() === 'black';
-      let order = SHOW.map((s) => s[0]).filter((k) => !off[k] && SAVERS[k].can() && (!night || ['met', 'arena', 'pattern'].indexOf(k) >= 0));
-      if (!order.length) order = ['pattern'];
-      // Art comes back between the others, so words never follow words for long.
-      const mix = []; order.forEach((k) => { if (mix.length && ['note', 'count', 'weather'].indexOf(k) >= 0 && order.indexOf('met') >= 0) mix.push('met'); mix.push(k); });
-      for (let n = 0; n <= mix.length; n++) {
-        const k = only || (n === mix.length ? 'pattern' : mix[turn % mix.length]);
-        turn++; ls.set('turn', turn % 5040);
+      wantPictures();
+      const kinds = SHOW.map((s) => s[0]).filter((k) => !off[k] && SAVERS[k].can() && (!night || ['met', 'arena', 'pattern'].indexOf(k) >= 0));
+      // Drawn at random. Pictures come up most, and the other screens never twice in a row.
+      const LIKELY = { met: 5, arena: 5, booth: 2, memory: 2 }, bag = [];
+      kinds.forEach((k) => { if (!shown || k !== shown.kind || k === 'met' || k === 'arena') for (let i = 0; i < (LIKELY[k] || 1); i++) bag.push(k); });
+      for (let n = 0; n < 6; n++) {
+        const k = only || (n === 5 || !bag.length ? 'pattern' : bag[Math.floor(Math.random() * bag.length)]);
         try {
           const s = await SAVERS[k].make();
           shown = { kind: k, at: Date.now(), open: s.open, night };
@@ -386,6 +389,7 @@
     if (!W.saver && idle > limit) rest();
     light();
     const night = p === 'night' || p === 'black';
+    if (!black()) wantPictures();
     if (W.saver && !black() && shown && (Date.now() - shown.at > conf().every * 60000 || shown.night !== night)) change();
   }
 
@@ -451,7 +455,7 @@
     tick: (d) => tick(d.id),
     remove(d) { Store.remove(d.id); if (!isPhone && d.to) { W.hist = []; to(d.to); W.hist = []; } },
     month(d) { if (isPhone) { P.m = months(P.m || today().slice(0, 7) + '-01', Number(d.n)); P.day = P.m; phone(); } else { W.q = { m: months(W.q.m || today().slice(0, 7) + '-01', Number(d.n)) }; draw(); } },
-    day(d) { if (isPhone) { P.day = d.day; P.m = d.day.slice(0, 7) + '-01'; phone(); } else { W.q = { m: W.q.m, day: W.q.day === d.day ? '' : d.day }; draw(); } },
+    day(d) { if (!isPhone && W.page === 'home') to('month?m=' + d.day.slice(0, 7) + '-01&day=' + d.day); else if (isPhone) { P.day = d.day; P.m = d.day.slice(0, 7) + '-01'; phone(); } else { W.q = { m: W.q.m, day: W.q.day === d.day ? '' : d.day }; draw(); } },
     keep(d) { const p = ls.get('shown', []).find((i) => i.id === d.id), k = Store.get('pic-' + d.id); Store.put('pic', { keep: !(k && k.data.keep), pic: p }, 'pic-' + d.id); },
     hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (picture && picture.pic.id === d.id && shown) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
@@ -540,7 +544,6 @@
     main = document.getElementById('main'); saver = document.getElementById('saver'); dim = document.getElementById('dim');
     W.saver = true; W.page = 'home'; W.hist = []; shown = null; changing = false;
     fit(); draw(); light(true); change(Q.get('show'));
-    Feeds.prepare('met'); if (Feeds.channels().length) Feeds.prepare('arena');
   }
   let hadChannels = 0;
   Store.onChange(() => {
@@ -555,7 +558,7 @@
     if (n && W.saver && !black() && part() !== 'night' && !conf().off.note) change('note');
     if (Feeds.channels().length !== hadChannels) { hadChannels = Feeds.channels().length; if (hadChannels) Feeds.prepare('arena'); }
   });
-  window.App = { refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
+  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'pattern' && !picture) change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
   addEventListener('resize', fit);
   start(); Feeds.weather(); Store.sync();
   setInterval(() => { if (running) isPhone ? beatMinute() : tickWall(); }, 1000);
