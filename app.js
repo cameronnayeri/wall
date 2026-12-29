@@ -38,7 +38,7 @@
     if (d.v !== 2) { delete d.morning; delete d.night; }
     return Object.assign({}, DEF, d);
   };
-  const SHOW = [['met', 'The Met'], ['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['pattern', 'Moving patterns'], ['note', 'Notes'], ['count', 'Counts'], ['weather', 'Weather']];
+  const SHOW = [['met', 'The Met'], ['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['pattern', 'Moving patterns'], ['note', 'Notes'], ['count', 'Counts']];
   const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60)) + (h < 12 ? ' am' : ' pm');
   function part() {
     const c = conf(), d = new Date(), h = d.getHours() + d.getMinutes() / 60, span = (a) => (h - a + 24) % 24;
@@ -125,7 +125,7 @@
 
   // ==================================================== the wall
   const W = { page: 'home', q: {}, saver: true, hist: [] };
-  let main, saver, dim, touched = 0, woke = 0, slept = 0, shown = null, changing = false, patternId = 0;
+  let main, saver, dim, touched = 0, woke = 0, slept = 0, shown = null, changing = false, full = 0;
 
   const NAV = [['home', 'Home'], ['todo', 'To do'], ['shopping', 'Shopping'], ['week', 'Calendar'], ['weather', 'Weather'], ['pictures', 'Pictures'], ['settings', 'Settings']];
   const nav = (cur) => '<div class="nav">' + NAV.map((n) => go(n[0], n[1], n[0] === cur ? 'on' : '')).join('') + '</div>';
@@ -146,7 +146,7 @@
       let a = now.length, b = week.length;
       while (a * 48 + (a < now.length ? 38 : 0) + b * 38 + (b < week.length ? 38 : 0) > room) { if (a * 48 >= b * 38) a--; else b--; }
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="rest" aria-label="Show the idle screen"></button><div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button><div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
         '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' +
         '<div><h2 class="s g">Today</h2>' + (now.length ? now.slice(0, a).join('') + (a < now.length ? go('todo', (now.length - a) + ' more today', 'g') : '') : '<p>Nothing today</p>') + '</div>' +
@@ -247,15 +247,23 @@
   }
   function back() { const h = W.hist.pop(); W.page = h ? h[0] : 'home'; W.q = h ? h[1] : {}; draw(); }
   function photos(el) { el.querySelectorAll('img[data-photo]').forEach((i) => Store.photoUrl(i.dataset.photo).then((u) => { i.src = u; }, () => {})); }
-  const copy = (c) => { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c, 0, 0); return n; };
-  let picture = null;
+  // The picture column on Home. It is kept between redraws so nothing flickers.
+  let pane = null, gotPicture = false;
+  const clear = (el) => { el.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; }); el.remove(); };
+  function setPane(s) {
+    const was = pane, box = main.querySelector('.home .pic');
+    pane = document.createElement('div'); pane.className = 'pane';
+    if (s.strip) pane.appendChild(s.strip); else pane.innerHTML = s.pane || '';
+    if (box) { pane.style.opacity = 0; box.appendChild(pane); pane.offsetWidth; pane.style.opacity = 1; }
+    if (was) setTimeout(() => clear(was), 1600);
+    const c = pane.querySelector('.pat'); if (c) pattern(c, () => W.page === 'home' && !saver.classList.contains('on'));
+  }
   function draw() {
     if (isPhone) return phone();
-    main.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; });
     main.innerHTML = (PAGES[W.page] || PAGES.home)(W.q);
     photos(main);
     const pic = main.querySelector('.home .pic');
-    if (pic) { if (picture) pic.appendChild(copy(picture.strip)); else { const c = document.createElement('canvas'); c.width = 800; c.height = 2732; lines(c, 40); pic.appendChild(c); } }
+    if (pic && pane) { pane.style.opacity = 1; pic.appendChild(pane); }
   }
 
   // ---- idle screens
@@ -280,7 +288,7 @@
         ls.set('seen.' + g[0].id, Date.now());
         for (const p of g.slice(0, 4)) u.push(await Store.photoUrl(p.id));
         showing({ id: 'photo-' + g[0].id, photo: g[0].id, from: 'Photo booth', title: g[0].data.taken ? ago(g[0].data.taken) : '' });
-        return { html: '<div class="find"><p class="s g">Photo booth' + (g[0].data.taken ? '<br>' + ago(g[0].data.taken) : '') + '</p><div class="strip' + (u.length === 1 ? ' one' : '') + '">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div></div>' };
+        return { pane: '<div class="frames">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div>', html: '<div class="find"><p class="s g">Photo booth' + (g[0].data.taken ? '<br>' + ago(g[0].data.taken) : '') + '</p><div class="strip' + (u.length === 1 ? ' one' : '') + '">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div></div>' };
       }
     },
     memory: {
@@ -290,33 +298,34 @@
         ls.set('seen.' + p.id, Date.now());
         const u = await Store.photoUrl(p.id);
         showing({ id: 'photo-' + p.id, photo: p.id, from: 'Memory', title: p.data.taken ? ago(p.data.taken) : '' });
-        return { html: '<div class="full"><img alt="" src="' + u + '"><p class="s g">' + (p.data.taken ? ago(p.data.taken) : '&nbsp;') + '</p></div>' };
+        return { pane: '<div class="frames"><img alt="" src="' + u + '"></div>', html: '<div class="full"><img alt="" src="' + u + '"><p class="s g">' + (p.data.taken ? ago(p.data.taken) : '&nbsp;') + '</p></div>' };
       }
     },
-    pattern: { can: () => true, make: async () => ({ html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: pattern }) },
+    pattern: { can: () => true, make: async () => ({ pane: '<canvas class="pat" width="800" height="2732"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => pattern(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
     note: {
       can: () => Store.all('note').length > 0,
       async make() {
         const n = oldest(Store.all('note'), (x) => x.id), d = new Date(n.data.at);
         ls.set('seen.' + n.id, Date.now());
-        return { html: '<div><p class="note' + (n.data.text.length > 60 ? ' long' : '') + '">' + esc(n.data.text) + '</p><p class="g">' + (key(d) === key(new Date()) ? 'Left at ' + clock(d) : 'Left on ' + DAY[d.getDay()]) + '</p></div>', open: 'note?id=' + n.id };
+        return { pane: '<div class="say"><p class="' + (n.data.text.length > 40 ? 'long' : '') + '">' + esc(n.data.text) + '</p></div>', html: '<div><p class="note' + (n.data.text.length > 60 ? ' long' : '') + '">' + esc(n.data.text) + '</p><p class="g">' + (key(d) === key(new Date()) ? 'Left at ' + clock(d) : 'Left on ' + DAY[d.getDay()]) + '</p></div>', open: 'note?id=' + n.id };
       }
     },
     count: {
       can: () => counts().length > 0,
-      async make() { const c = counts(), x = c[ls.get('count.n', 0) % c.length]; ls.set('count.n', ls.get('count.n', 0) + 1); return { html: '<div><p class="huge' + (x.n > 99 ? ' three-long' : '') + '">' + x.n + '</p><p>' + esc(x.text) + '<br><span class="g">' + x.tail + '</span></p></div>', open: 'counts' }; }
+      async make() { const c = counts(), x = c[ls.get('count.n', 0) % c.length]; ls.set('count.n', ls.get('count.n', 0) + 1); return { pane: '<div class="say"><p class="n">' + x.n + '</p><span>' + esc(x.text) + '<br><span class="g">' + x.tail + '</span></span></div>', html: '<div><p class="huge' + (x.n > 99 ? ' three-long' : '') + '">' + x.n + '</p><p>' + esc(x.text) + '<br><span class="g">' + x.tail + '</span></p></div>', open: 'counts' }; }
     },
-    weather: { can: () => !!Feeds.now(), async make() { const w = Feeds.now(); return { html: '<div><p class="hot">' + w.temp + '</p><p>' + esc(w.next || w.word) + '<br><span class="g">' + esc(w.more || 'Feels like ' + w.feels) + '</span></p></div>', open: 'weather' }; } }
   };
   async function art(kind) {
     const g = await Feeds.next(kind);
     if (!g) throw new Error('no picture');
-    if (g.strip) picture = g;
-    showing(g.pic);
+    gotPicture = true; showing(g.pic);
     const p = g.pic, c = g.canvas;
-    if (kind === 'arena') return { html: '<div class="find"><p class="s g">Are.na<br>' + esc(p.channel || '') + '</p><div data-canvas></div></div>', id: p.id, canvas: c };
+    // Too small or too wide to crop well: the column shows it whole instead.
+    let strip = g.strip;
+    if (!strip) { strip = document.createElement('canvas'); const f = Math.min(1, 800 / c.width, 2732 / c.height); strip.width = Math.round(c.width * f); strip.height = Math.round(c.height * f); const x = strip.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, strip.width, strip.height); strip.className = 'whole'; }
+    if (kind === 'arena') return { html: '<div class="find"><p class="s g">Are.na<br>' + esc(p.channel || '') + '</p><div data-canvas></div></div>', id: p.id, canvas: c, strip };
     const f = Math.min(912 / c.width, 1010 / c.height); c.style.width = Math.round(c.width * f) + 'px';
-    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc([p.artist, p.title, p.made].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c };
+    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc([p.artist, p.title, p.made].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip };
   }
   function lines(c, t) {
     const g = c.getContext('2d');
@@ -327,14 +336,13 @@
     }
     g.stroke();
   }
-  function pattern(el) {
-    const c = el.querySelector('.pat'), me = ++patternId, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function pattern(c, seen) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let t = Math.random() * 100, last = 0;
-    const paint = () => lines(c, t);
-    paint();
+    lines(c, t);
     const loop = (now) => {
-      if (me !== patternId || !c.isConnected) return;
-      if (W.saver && !document.hidden && now - last > 64) { t += Math.min(0.012, (now - last) / 5500 || 0); last = now; paint(); }
+      if (!c.isConnected && last) return;
+      if (seen() && !document.hidden && now - last > 64) { t += Math.min(0.012, (now - last) / 5500 || 0); last = now; lines(c, t); }
       requestAnimationFrame(loop);
     };
     if (!still) requestAnimationFrame(loop);
@@ -366,18 +374,20 @@
           saver.appendChild(d); d.offsetWidth; d.style.opacity = 1;
           setTimeout(() => { if (was) { was.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; }); was.remove(); } }, 1600);
           if (s.after) s.after(d);
-          if (W.page === 'home' && W.saver) draw();
+          setPane(s);
           break;
         } catch (e) { if (only) break; }
       }
     } finally { changing = false; }
   }
 
-  function rest() { W.saver = true; W.page = 'home'; W.q = {}; W.hist = []; saver.classList.add('on'); draw(); light(); }
-  function wake(where) { W.saver = false; touched = Date.now(); woke = Date.now(); slept = 0; saver.classList.remove('on'); if (where) to(where); else to('home'); light(true); }
+  function rest() { W.saver = true; W.page = 'home'; W.q = {}; W.hist = []; full = 0; draw(); light(); }
+  function wake(where) { W.saver = false; touched = Date.now(); woke = Date.now(); slept = 0; full = 0; if (where) to(where); else to('home'); light(true); }
   const black = () => !!slept || part() === 'black';
   function light(fast) {
-    const p = part(), v = W.saver ? (black() ? 1 : { morning: 0.2, day: 0, evening: 0.55, night: 0.82 }[p]) : { morning: 0.1, day: 0, evening: 0.4, night: 0.62, black: 0.72 }[p];
+    const p = part(), v = W.saver ? (black() ? 1 : { morning: 0.2, day: 0, evening: 0.4, night: 0.82 }[p]) : { morning: 0.1, day: 0, evening: 0.4, night: 0.62, black: 0.72 }[p];
+    // At rest the wall stays on Home. The big idle screen is for the night, or for a tap on the picture.
+    saver.classList.toggle('on', W.saver && (!!full || p === 'night' || black()));
     dim.classList.toggle('fast', !!fast); dim.style.opacity = v;
   }
   let lastMin = '', lastDay = '', code = null;
@@ -405,6 +415,7 @@
     if (slept && part() !== 'black' && Date.now() - slept > 3600000 && part() === 'morning') slept = 0;
     const idle = Date.now() - touched, p = part(), limit = p === 'black' || slept ? 60000 : p === 'night' ? 3 * 60000 : 10 * 60000;
     if (!W.saver && idle > limit) rest();
+    if (full && Date.now() - full > 2 * 60000) full = 0;
     light();
     const night = p === 'night' || p === 'black';
     if (!black()) wantPictures();
@@ -469,13 +480,14 @@
 
   // ==================================================== what buttons do
   const ACT = {
-    go: (d) => to(d.to), back, rest, swap,
+    go: (d) => to(d.to), back, swap,
+    full() { W.saver = true; full = Date.now(); light(true); },
     tick: (d) => tick(d.id),
     remove(d) { Store.remove(d.id); if (!isPhone && d.to) { W.hist = []; to(d.to); W.hist = []; } },
     month(d) { if (isPhone) { P.m = months(P.m || today().slice(0, 7) + '-01', Number(d.n)); P.day = P.m; phone(); } else { W.q = { m: months(W.q.m || today().slice(0, 7) + '-01', Number(d.n)) }; draw(); } },
     day(d) { if (!isPhone && W.page === 'home') to('month?m=' + d.day.slice(0, 7) + '-01&day=' + d.day); else if (isPhone) { P.day = d.day; P.m = d.day.slice(0, 7) + '-01'; phone(); } else { W.q = { m: W.q.m, day: W.q.day === d.day ? '' : d.day }; draw(); } },
     keep(d) { const p = ls.get('shown', []).find((i) => i.id === d.id), k = Store.get('pic-' + d.id); Store.put('pic', { keep: !(k && k.data.keep), pic: p }, 'pic-' + d.id); },
-    hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (picture && picture.pic.id === d.id) picture = null; if (shown && shown.id === d.id) shown.at = 0; back(); },
+    hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
     hour(d) { const c = conf(), o = { v: 2, morning: c.morning, night: c.night }; o[d.k] = (c[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },
@@ -511,7 +523,8 @@
     const b = e.target.closest('[data-act]');
     if (!isPhone) {
       touched = Date.now();
-      if (W.saver) { const dark = black(); wake(!dark && shown && !shown.night && shown.open); return; }
+      if (saver.classList.contains('on')) { const dark = black(); wake(!dark && shown && !shown.night && shown.open); return; }
+      if (W.saver) { W.saver = false; light(true); }
       if (Date.now() - woke < 450) return;
     }
     if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, b);
@@ -558,9 +571,9 @@
     }
     running = true;
     if (isPhone) { phone(); return; }
-    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver" class="on"></div><div id="dim"></div></div>';
+    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver"></div><div id="dim"></div></div>';
     main = document.getElementById('main'); saver = document.getElementById('saver'); dim = document.getElementById('dim');
-    W.saver = true; W.page = 'home'; W.hist = []; shown = null; changing = false;
+    W.saver = true; W.page = 'home'; W.hist = []; shown = null; changing = false; full = 0; pane = null;
     fit(); draw(); light(true); change(Q.get('show'));
   }
   let hadChannels = 0;
@@ -576,7 +589,7 @@
     if (n && W.saver && !black() && part() !== 'night' && !conf().off.note) change('note');
     if (Feeds.channels().length !== hadChannels) { hadChannels = Feeds.channels().length; if (hadChannels) Feeds.prepare('arena'); }
   });
-  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'pattern' && !picture) change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
+  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'pattern' && !gotPicture) change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
   addEventListener('resize', fit);
   start(); Feeds.weather(); Store.sync();
   setInterval(() => { if (running) isPhone ? beatMinute() : tickWall(); }, 1000);
