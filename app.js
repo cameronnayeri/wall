@@ -31,14 +31,19 @@
   const xo = (k) => '<span class="xo" aria-label="' + mark(k) + ' day">' + mark(k) + '</span>';
 
   // ---- settings
-  const DEF = { off: {}, every: 10, morning: 8, day: 11, evening: 18, night: 22, black: 0.5 };
-  const conf = () => Object.assign({}, DEF, (Store.get('settings') || { data: {} }).data);
+  const DEF = { off: {}, every: 10, morning: 7.5, day: 11, evening: 18, night: 3 };
+  const conf = () => {
+    const d = Object.assign({}, (Store.get('settings') || { data: {} }).data);
+    // Times saved before the hours changed (no more black, dim from 3 to 7:30) no longer count.
+    if (d.v !== 2) { delete d.morning; delete d.night; }
+    return Object.assign({}, DEF, d);
+  };
   const SHOW = [['met', 'The Met'], ['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['pattern', 'Moving patterns'], ['note', 'Notes'], ['count', 'Counts'], ['weather', 'Weather']];
-  const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60));
+  const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60)) + (h < 12 ? ' am' : ' pm');
   function part() {
     const c = conf(), d = new Date(), h = d.getHours() + d.getMinutes() / 60, span = (a) => (h - a + 24) % 24;
     // Whichever start was most recent is the one we are in.
-    return ['morning', 'day', 'evening', 'night', 'black'].map((n) => [n, span(c[n])]).sort((a, b) => a[1] - b[1])[0][0];
+    return ['morning', 'day', 'evening', 'night'].map((n) => [n, span(c[n])]).sort((a, b) => a[1] - b[1])[0][0];
   }
 
   // ---- to-dos and reminders
@@ -130,12 +135,23 @@
 
   const PAGES = {
     home() {
-      const w = Feeds.now(), list = todays(), soon = events(add(today(), 0), add(today(), 14)).slice(0, 2), first = today().slice(0, 7) + '-01';
-      const mid = offline() ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '';
-      const l = list.length ? '<div class="col">' + (list.every((i) => i.on) ? '<p class="none">Nothing left today</p>' : list.slice(0, 4).map(row).join('')) + (list.length > 4 ? go('todo', (list.length - 4) + ' more', 'g') : '') + '</div>' : '<p class="none">Nothing to do today</p>';
-      return '<div class="home"><button class="pic" data-act="rest" aria-label="Show the idle screen"></button><div class="side"><div class="col" style="gap:10px"><h1 class="clock" data-clock>' + clock() + '</h1><span>' + DAY[date(today()).getDay()] + ', ' + MON[date(today()).getMonth()] + ' ' + date(today()).getDate() + ' &nbsp;' + xo(today()) + '</span><span class="g">' + (w ? esc(w.temp + ', ' + (w.next || w.word).toLowerCase()) : '&nbsp;') + '</span></div>' + mid + l + '<div class="cal">' + go('month', MON[date(first).getMonth()], 'g') + monthGrid(first, '') + '</div>' +
-        (soon.length ? '<div class="soon">' + soon.map((e) => '<span>' + near(e.data.date) + '</span><span>' + esc(e.data.text) + (e.data.time ? ', ' + time(e.data.time) : '') + '</span>').join('') + '</div>' : '') +
-        '<div class="links">' + NAV.slice(1).map((n) => go(n[0], n[1])).join('') + '</div></div></div>';
+      const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, ''), past = clock24();
+      // Today: what is happening, then what needs doing.
+      const now = events(t, t).map((e) => '<button class="t e' + (e.data.time && e.data.time < past ? ' g' : '') + '" data-act="go" data-to="event?id=' + esc(e.id) + '"><span>' + esc(e.data.text) + '</span><em>' + (time(e.data.time) || 'All day') + '</em></button>').concat(todays().map(row));
+      // The seven days after today: events, to-dos and reminders together.
+      const week = [];
+      for (let i = 1; i <= 7; i++) { const k = add(t, i); on(k).forEach((e, n) => week.push('<button data-act="' + (e.id ? 'go" data-to="event?id=' + esc(e.id) : 'day" data-day="' + k) + '"><span class="g">' + (n ? '' : i === 1 ? 'Tomorrow' : i === 7 ? 'Next ' + DAY[date(k).getDay()].slice(0, 3) : DAY[date(k).getDay()]) + '</span><span>' + esc(e.text) + '</span><span class="g">' + e.time + '</span></button>')); }
+      // Show as much of both as the screen has room for.
+      const room = 460 + (6 - (grid.split('<button').length - 1) / 7) * 48 - (off ? 100 : 0);
+      let a = now.length, b = week.length;
+      while (a * 48 + (a < now.length ? 38 : 0) + b * 38 + (b < week.length ? 38 : 0) > room) { if (a * 48 >= b * 38) a--; else b--; }
+      const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
+      return '<div class="home"><button class="pic" data-act="rest" aria-label="Show the idle screen"></button><div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
+        (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
+        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' +
+        '<div><h2 class="s g">Today</h2>' + (now.length ? now.slice(0, a).join('') + (a < now.length ? go('todo', (now.length - a) + ' more today', 'g') : '') : '<p>Nothing today</p>') + '</div>' +
+        '<div class="ahead"><h2 class="s g">Next 7 days</h2>' + (week.length ? week.slice(0, b).join('') + (b < week.length ? go('week', (week.length - b) + ' more this week', 'g') : '') : '<p>Nothing coming up</p>') + '</div>' +
+        '<div class="cal">' + go('month', MON[date(first).getMonth()], 's g') + grid + '</div><div class="nav">' + NAV.slice(1).map((n) => go(n[0], n[1])).join('') + '</div></div></div>';
     },
     todo() {
       const l = todays(), t = today(), later = Store.all('todo').filter((i) => !i.data.done && (!i.data.date || i.data.date > t)).sort((a, b) => (a.data.date || '9').localeCompare(b.data.date || '9')).slice(0, 5);
@@ -214,7 +230,7 @@
       const c = conf(), s = Store.status(), st = !s.cloud ? 'Only on this device' : !s.signedIn ? 'Signed out' : s.failing ? 'No connection' : s.waiting ? 'Saving' : 'Up to date';
       const time = (n, l) => '<div class="step"><span class="g">' + (n === 'morning' ? 'Brightness' : '') + '</span><span>' + l + ' <span class="g">&nbsp;' + hour(c[n]) + '</span></span>' + btn('hour', '−', '', ' data-k="' + n + '" data-n="-0.5" aria-label="Earlier"') + btn('hour', '+', '', ' data-k="' + n + '" data-n="0.5" aria-label="Later"') + '</div>';
       return page(head('Settings', btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
-        time('morning', 'Morning, soft') + time('day', 'Day, full') + time('evening', 'Evening, dim') + time('night', 'Night, very dim') + time('black', 'Black') + '</div>' + rows([['Saved', st], ['The Met', Feeds.state('met')], ['Are.na', Feeds.state('arena')]]) + nav('settings'));
+        time('morning', 'Morning, soft') + time('day', 'Day, full') + time('evening', 'Evening, dim') + time('night', 'Night, very dim') + '</div>' + rows([['Saved', st], ['The Met', Feeds.state('met')], ['Are.na', Feeds.state('arena')]]) + nav('settings'));
     }
   };
 
@@ -462,7 +478,7 @@
     hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (picture && picture.pic.id === d.id) picture = null; if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
-    hour(d) { const o = {}; o[d.k] = (conf()[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },
+    hour(d) { const c = conf(), o = { v: 2, morning: c.morning, night: c.night }; o[d.k] = (c[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },
     sleep() { slept = Date.now(); rest(); light(true); },
     kind(d) { W.q.kind = d.k; draw(); },
     key(d) { const q = W.q; if (q.text.length < 80 && !(d.k === ' ' && (!q.text || / $/.test(q.text)))) q.text += q.text ? d.k : d.k.toUpperCase(); if (d.k === ' ') q.num = false; draw(); },

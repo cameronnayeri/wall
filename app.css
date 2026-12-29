@@ -35,12 +35,16 @@ input{user-select:text;-webkit-user-select:text}
 .home{position:absolute;inset:0;display:flex}
 .home .pic{flex:none;width:400px;height:1366px;overflow:hidden;background:#111}
 .home .pic canvas{width:100%;height:100%;object-fit:cover;display:block}
-.home .side{flex:1;min-width:0;padding:52px 56px 44px;display:flex;flex-direction:column;justify-content:space-between}
+.home .side{flex:1;min-width:0;padding:44px 56px 28px;display:flex;flex-direction:column;justify-content:space-between}
 .clock{font-size:128px;line-height:124px;letter-spacing:-6px;margin:0 0 8px -6px}
-.links{display:grid;grid-template-columns:1fr 1fr;font-size:22px;line-height:30px;color:#999}
-.links button{min-height:48px}
-.soon{display:grid;grid-template-columns:150px 1fr;row-gap:14px}
-.soon>:nth-child(odd){color:#999}
+.home .top{display:flex;justify-content:space-between}
+.home h2{margin-bottom:4px}
+.home .nav{font-size:20px}
+.home .t{height:48px}
+.home .t em{font-style:normal;color:#999;margin-left:auto;flex:none}
+.fore{display:grid;grid-template-columns:150px 76px 76px 1fr;white-space:nowrap}
+.ahead>button:not(.g){display:grid;grid-template-columns:150px 1fr auto;width:100%;height:38px}
+.ahead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .week{display:grid;grid-template-columns:152px 152px 1fr auto;row-gap:46px}
 .week .xo{margin-left:10px}
 .month{display:grid;grid-template-columns:repeat(7,1fr);row-gap:26px}
@@ -80,13 +84,13 @@ input{user-select:text;-webkit-user-select:text}
 .step button{height:52px;font-size:40px;text-align:right}
 
 /* the month, small, on Home */
-.cal>button{min-height:44px;font-size:22px;line-height:30px}
+.cal>button{min-height:32px;display:block}
 .home .month{row-gap:0;font-size:22px;line-height:28px;margin-right:-24px}
 .home .month>.s{font-size:15px;line-height:26px}
-.home .month button{height:52px}
+.home .month button{height:48px}
 .home .month .now b{width:36px;height:36px;margin:-4px 0 0 -7px}
-.home .month .xo{font-size:12px;line-height:12px;left:1px;top:38px}
-.home .month .now .xo{top:45px}
+.home .month .xo{font-size:12px;line-height:12px;left:1px;top:36px}
+.home .month .now .xo{top:42px}
 
 /* ---- idle screens */
 .foot{display:grid;grid-template-columns:456px 304px 152px;row-gap:12px}
