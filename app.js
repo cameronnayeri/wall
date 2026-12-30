@@ -385,11 +385,8 @@
     if (!g) throw new Error('no picture');
     showing(g.pic);
     const p = g.pic, c = g.canvas;
-    // Too small or too wide to crop well: the column shows it whole instead.
-    let strip = g.strip;
-    if (!strip) { strip = document.createElement('canvas'); const f = Math.min(1, 800 / c.width, 2732 / c.height); strip.width = Math.round(c.width * f); strip.height = Math.round(c.height * f); const x = strip.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, strip.width, strip.height); strip.className = 'whole'; }
     const f = Math.min(912 / c.width, 1010 / c.height, 0.65); c.style.width = Math.round(c.width * f) + 'px';
-    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc(['Are.na', p.channel, p.title].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip };
+    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc(['Are.na', p.channel, p.title].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip: g.strip };
   }
   // Drifting clouds typed in characters, a few frames a second like an old terminal.
   function ascii(c, seen) {

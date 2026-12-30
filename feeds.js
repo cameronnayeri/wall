@@ -140,6 +140,9 @@
     const fresh = ok.filter((b) => seen.indexOf(b.id) < 0);
     if (fresh.length) ok = fresh;
     if (!ok.length) return null;
+    // Sharp, not too wide pictures fill the strip best, so those go first, then the next sharpest.
+    const soft = (b) => { const i = b.image; return i.width && i.height ? Math.max(STRIP[0] / i.width, STRIP[1] / i.height, i.width / i.height > 1.5 ? 2 : 0) : 2; };
+    ok = [STRETCH, 2].map((m) => ok.filter((b) => soft(b) <= m)).find((l) => l.length) || ok;
     const b = pick(ok); seen.push(b.id); ls.set('arena.seen', seen.slice(-3000));
     const im = arenaImage(b);
     return { id: 'arena-' + b.id, from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
@@ -170,8 +173,8 @@
     const i = await load(p.src, 60000), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
     if (Math.min(w, h) < LEAST) { i.src = ''; return null; }
     const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null };
-    // Only sharp pictures that are not too wide get cropped.
-    if (fill <= STRETCH && w / h <= 1.5) { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
+    // The strip is always filled, cropped from the middle.
+    { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
     i.src = '';
     return got;
   }
