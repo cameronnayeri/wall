@@ -8,6 +8,7 @@
 <style>
 @font-face{font-family:"Commit Mono";src:url(fonts/commit-mono-400.woff2) format("woff2")}
 @font-face{font-family:Switzer;src:url(fonts/switzer-400.woff2) format("woff2")}
+@font-face{font-family:Switzer;font-weight:600;src:url(fonts/switzer-600.woff2) format("woff2")}
 :root{color-scheme:dark;--fg:#f4f4f4;--mut:#9a9a9a;--blu:#3b5bff;--dash:repeating-linear-gradient(90deg,var(--fg) 0 4px,transparent 4px 8px)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#000;color:var(--fg);font:400 14px/20px "Commit Mono",ui-monospace,monospace;overflow-x:clip;padding-block:40px 80px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
@@ -34,11 +35,11 @@ button{font:inherit;color:inherit;background:none;border:0;border-radius:0;paddi
 .wall{container-type:inline-size;position:relative;aspect-ratio:1024/1366;overflow:hidden;background:#000}
 .in{--u:calc(100cqw/1024);position:absolute;inset:0;font:400 calc(var(--u)*27)/calc(var(--u)*38) Switzer,"Helvetica Neue",sans-serif;color:#fff}
 .in>*{position:absolute}.in canvas{inset:0;width:100%;height:100%}
-.pic{left:calc(var(--u)*20);top:calc(var(--u)*20);width:calc(var(--u)*380);height:calc(var(--u)*1326);object-fit:cover;max-width:none}
-.b{left:calc(var(--u)*412);width:calc(var(--u)*592);background:rgba(0,0,0,var(--a));padding:calc(var(--u)*18) calc(var(--u)*24)}
-.r{display:flex;justify-content:space-between}.big{font-size:calc(var(--u)*116);line-height:calc(var(--u)*112);letter-spacing:-.05em}
-.dim{opacity:.8}.fo{display:grid;grid-template-columns:26% 13% 13% 1fr;margin-top:calc(var(--u)*10);white-space:nowrap}
-.mo{position:absolute;left:calc(var(--u)*24);right:0;bottom:calc(var(--u)*14);display:grid;grid-template-columns:repeat(7,1fr);font-size:calc(var(--u)*22);line-height:calc(var(--u)*44)}
+.pic{left:calc(var(--u)*20);top:calc(var(--u)*20);width:calc(var(--u)*984);height:calc(var(--u)*620);object-fit:cover;max-width:none}
+.b{left:calc(var(--u)*20);width:calc(var(--u)*486);background:rgba(0,0,0,var(--a));padding:calc(var(--u)*18) calc(var(--u)*24)}
+.r{display:flex;justify-content:space-between}.big{font-size:calc(var(--u)*102);line-height:calc(var(--u)*112);letter-spacing:-.05em}
+.dim{opacity:.8}.fo{display:grid;grid-template-columns:30% 14% 14% 1fr;margin-top:calc(var(--u)*10);white-space:nowrap}
+.b.e{left:calc(var(--u)*518)}.mo{position:absolute;left:calc(var(--u)*24);right:0;bottom:calc(var(--u)*14);display:grid;grid-template-columns:repeat(7,1fr);font-size:calc(var(--u)*22);line-height:calc(var(--u)*44)}
 .mo .d{font-size:calc(var(--u)*15)}.mo .t{background:#fff;color:#000;border-radius:50%;width:calc(var(--u)*34);height:calc(var(--u)*34);line-height:calc(var(--u)*34);text-align:center;margin:calc(var(--u)*5) 0 0 calc(var(--u)*-5)}
 .cur{position:fixed;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 2px #000;pointer-events:none;z-index:9;transition:scale 120ms}
 body:active .cur{scale:.7}@media(hover:none){.cur{display:none}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -71,12 +72,12 @@ const S=window.S={time:'Midday',way:0,pic:0};
 const esc=(t)=>String(t).replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';');
 const cal=()=>{let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d)=>'<span class="d">'+d+'</span>').join('')+'<span class="dim">30</span>';for(let i=1;i<=31;i++)h+=i===29?'<span class="t">29</span>':'<span>'+i+'</span>';return h+'<span class="dim">1</span><span class="dim">2</span><span class="dim">3</span>'};
 const CLOCK={Morning:'8:10',Midday:'12:36',Evening:'5:20',Night:'9:45'};
-const box=(y,h,s)=>'<div class="b" style="top:calc(var(--u)*'+y+');height:calc(var(--u)*'+h+')">'+s+'</div>',head=(t,x)=>'<div class="r"><span>'+t+' ›</span><span>'+(x||'+')+'</span></div>';
-const wall=(p)=>'<div class="wall"><div class="in"><canvas></canvas><img class="pic" alt="" src="'+esc(p.src)+'">'+
- box(20,309,'<div class="r big"><span class="ck"></span><span>34°</span></div><div class="r"><span>Tuesday, December 29</span><span class="dim">Cloudy</span></div><div class="fo"><span>Today</span><span>36°</span><span>27°</span><span>70%, 0.3 in</span><span>Tomorrow</span><span>31°</span><span>22°</span><span>20%</span></div>')+
- box(341,148,head('To do')+'<div class="r"><span>Take out the trash</span><span class="dim">Today</span></div><div class="r"><span>Call the dentist</span><span class="dim">Thu</span></div>')+
- box(501,116,head('Reminders')+'<div class="r"><span>Water the plants</span><span class="dim">Today</span></div>')+box(629,78,head('Shopping'))+
- box(719,627,head('Events')+'<div class="r"><span>Dinner with friends</span><span class="dim">Fri, 7:00</span></div><div class="mo">'+cal()+'</div>')+'</div></div>';
+const box=(y,h,s,e)=>'<div class="b'+(e?' e':'')+'" style="top:calc(var(--u)*'+y+');height:calc(var(--u)*'+h+')">'+s+'</div>',head=(t,x)=>'<div class="r"><b style="font-weight:600">'+t+' ›</b><span>'+(x||'+')+'</span></div>';
+const wall=(p)=>'<div class="wall"><div class="in"><canvas></canvas><img class="pic" style="object-fit:'+p.how+'" alt="" src="'+esc(p.src)+'">'+
+ box(652,276,'<div class="r big"><span class="ck"></span><span>34°</span></div><div class="r"><span>Tuesday, December 29</span><span class="dim">Cloudy</span></div><div class="fo"><span>Today</span><span>36°</span><span>27°</span><span>70%, 0.3 in</span><span>Tomorrow</span><span>31°</span><span>22°</span><span>20%</span></div>')+
+ box(940,190,head('To do')+'<div class="r"><span>Take out the trash</span><span class="dim">Today</span></div><div class="r"><span>Call the dentist</span><span class="dim">Thu</span></div>')+
+ box(1142,204,head('Reminders')+'<div class="r"><span>Water the plants</span><span class="dim">Today</span></div>')+
+ box(652,628,head('Events')+'<div class="r"><span>Dinner with friends</span><span class="dim">Fri, 7:00</span></div><div class="mo">'+cal()+'</div>',1)+box(1292,54,head('Shopping'),1)+'</div></div>';
 const paint=(el,p,way,w,t=S.time)=>{const a=Match.paint(el.querySelector('canvas'),p.r,way,t,w,Math.round(w*4/3));el.querySelector('.in').style.setProperty('--a',a.toFixed(2));el.querySelector('.ck').textContent=CLOCK[t]};
 $('time').innerHTML=NAMES.map((n)=>'<button data-t="'+n+'">'+n+'</button>').join('');
 function deal(){
@@ -94,7 +95,7 @@ function deal(){
 function draw(){
  const p=PICS[S.pic],fit=(q)=>Match.fits(q.r,S.time),dpr=Math.min(2,devicePixelRatio||1);
  document.querySelectorAll('#time button').forEach((b)=>{const on=b.dataset.t===S.time;b.className=on?'on':'';b.setAttribute('aria-pressed',on)});
- $('big').querySelector('img').src=p.src;paint($('big'),p,S.way,560);
+ document.querySelectorAll('#big img,#ways img,#day img').forEach((i)=>{i.style.objectFit=p.how});$('big').querySelector('img').src=p.src;paint($('big'),p,S.way,560);
  $('way').textContent=Match.WAYS[S.way][0]+'. '+Match.WAYS[S.way][1]+'.';$('who').textContent=p.name+', from '+p.from+(fit(p)?'':'. Too bright, the wall would skip it at this hour');
  const ok=PICS.filter(fit).length;
  $('rule').textContent={Morning:'Light and soft. Any picture can show.',Midday:'Full color. Any picture can show.',Evening:'Deeper. The brightest pictures are skipped.',Night:'Very dark. Only dark pictures show.'}[S.time];
@@ -116,7 +117,7 @@ const C={read:0,small:0,broken:0};
 function add(j,from){(j.data||[]).forEach((b)=>{const i=b&&b.image;if(!i)return;C.read++;
  if(!(i.width&&i.height)||Math.min(i.width,i.height)<LEAST){C.small++;return}
  const src=url(i.medium)||url(i.large)||i.src,tiny=(i.small&&(i.small.src||i.small.src_2x))||src;if(!src||!/^https:/.test(src)||POOL.some((p)=>p.id===b.id))return;
- POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny})})}
+ POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny,how:(()=>{const r=i.width/i.height/1.587;return Math.min(r,1/r)>=.78?'cover':'contain'})()})})}
 async function start(){
  const say=(t)=>{$('load').textContent=t};let bad='';const top=WALL.boards.map((b)=>({slug:b[0],title:b[1]}));
  for(let i=0;i<top.length;i++){say('Reading channels, '+(i+1)+' of '+top.length);

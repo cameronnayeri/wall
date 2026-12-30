@@ -52,6 +52,7 @@ It can add, change, delete, check off and show things. When `index.ts` changes h
 - **Staying awake:** Supabase pauses free projects that go quiet. The iPad writes to the database once a day, and so does GitHub (`.github/workflows/keep-awake.yml`), so either one is enough.
 - **The day turns over at 4 am,** so checking something off at 1 am still counts for that evening.
 - **Background:** the colors of the picture that is showing, in the order they run down it, lighter or darker with the real sun (`match.js`, `sky.js`). Settings switches to a sky that ignores the picture, or to plain black, and can play a whole day in half a minute.
+- **Picture:** across the top. It fills the space when at least four fifths of it would show, otherwise it is shown whole on its own colors.
 - **Next:** the arrow on a picture skips to another one.
 - **Hearts:** the heart on a picture saves it. All of them are on the Hearts page, on the wall and the phone, and they come up again now and then.
 - **Night:** from an hour after sunset until sunrise, only dark pictures show and GIFs are left out. Dark ones found along the way are remembered, so they repeat rather than let a bright one in.

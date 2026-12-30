@@ -20,11 +20,11 @@
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), ease = (t) => t * t * (3 - 2 * t), chroma = (c) => Math.hypot(c[1], c[2]);
   const mean = (l) => [0, 1, 2].map((i) => l.reduce((s, c) => s + c[i], 0) / l.length);
 
-  // Reads the part of a picture the strip shows, a tall slice from the middle, from a small copy of it.
-  const W = 24, H = 84;
+  // Reads a picture from a small copy of it.
+  const W = 48, H = 40;
   function pixels(img) {
-    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, f = Math.max(380 / w, 1326 / h), sw = 380 / f, sh = 1326 / f, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
-    c.width = W; c.height = H; g.imageSmoothingQuality = 'high'; g.drawImage(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, W, H);
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = W; c.height = H; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h, 0, 0, W, H);
     return read(g.getImageData(0, 0, W, H).data);
   }
   // Strong colors count for more than white, gray and black, so a bright label on a white page isn't lost.
@@ -42,8 +42,8 @@
     // The leading color of any patch: the biggest group there, not a blend of everything.
     const lead = (x0, x1, y0, y1) => { const t = k.map(() => []); let sum = k.map(() => 0); for (let y = Math.max(0, Math.floor(y0 * H)); y < Math.min(H, Math.ceil(y1 * H)); y++) for (let x = Math.max(0, Math.floor(x0 * W)); x < Math.min(W, Math.ceil(x1 * W)); x++) { const i = y * W + x; t[own[i]].push(all[i]); sum[own[i]] += weigh(all[i]); } return heavy(t[sum.indexOf(Math.max(...sum))]); };
     const band = [0, 1, 2, 3, 4, 5].map((i) => lead(0, 1, i / 6, (i + 1) / 6)), edge = [0, 1, 2, 3, 4, 5].map((i) => lead(0.72, 1, i / 6, (i + 1) / 6));
-    // A soft copy, eight across and twenty down, for the ones that spread out.
-    const soft = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 4; x++) { const g = []; for (let v = Math.floor(y * 8.4); v < Math.min(H, y * 8.4 + 8.4); v++) for (let u = x * 6; u < x * 6 + 6; u++) g.push(all[v * W + u]); soft.push(heavy(g)); }
+    // A soft copy, four across and ten down, for the ones that spread out.
+    const soft = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 4; x++) { const g = []; for (let v = y * H / 10; v < (y + 1) * H / 10; v++) for (let u = x * W / 4; u < (x + 1) * W / 4; u++) g.push(all[v * W + u]); soft.push(heavy(g)); }
     const strip = (x, y) => { const u = clamp(x, 0, 1) * 3, v = clamp(y, 0, 1) * 9, i = Math.min(2, u | 0), j = Math.min(8, v | 0), a = ease(u - i), b = ease(v - j); return mix(mix(soft[j * 4 + i], soft[j * 4 + i + 1], a), mix(soft[j * 4 + 4 + i], soft[j * 4 + 5 + i], a), b); };
     return { strip, band, edge, pal, avg: heavy(all), light: mean(all)[0], hot: all.filter((c) => c[0] > 0.76).length / all.length };
   }

@@ -138,8 +138,8 @@
     const fresh = ok.filter((b) => seen.indexOf(b.id) < 0);
     if (fresh.length) ok = fresh;
     if (!ok.length) return null;
-    // Sharp, not too wide pictures fill the strip best, so those go first, then the next sharpest.
-    const soft = (b) => { const i = b.image; return i.width && i.height ? Math.max(STRIP[0] / i.width, STRIP[1] / i.height, i.width / i.height > 1.5 ? 2 : 0) : 2; };
+    // The sharpest at the size they will show go first.
+    const soft = (b) => { const i = b.image; return i.width && i.height ? scale(i.width, i.height) : 2; };
     const all = ok.filter((b) => soft(b) <= 2 && !gif(b));
     ok = [STRETCH, 2].map((m) => ok.filter((b) => soft(b) <= m)).find((l) => l.length) || ok;
     if (night()) return darkOne(all, c, seen);
@@ -162,8 +162,11 @@
       i.src = src;
     });
   }
-  // Screen pixels each spot needs: the whole picture on the idle screen, and the tall strip on Home.
-  const SPOT = [1824, 2020], STRIP = [800, 2732], STRETCH = 1.3;
+  // Screen pixels each spot needs: the whole picture on the idle screen, and the top of Home.
+  // There it fills the space when at least four fifths of it would show. Otherwise it is shown whole, on its own colors.
+  const fills = (w, h) => { const r = w / h / (TOP[0] / TOP[1]); return Math.min(r, 1 / r) >= 0.78; };
+  const scale = (w, h) => Math[fills(w, h) ? 'max' : 'min'](TOP[0] / w, TOP[1] / h);
+  const SPOT = [1824, 2020], TOP = [1968, 1240], STRETCH = 1.3;
   // Nothing smaller than this on its short side, in pixels. Set in config.js.
   const LEAST = C.smallest || 1000, small = (i) => !!(i && i.width && i.height && Math.min(i.width, i.height) < LEAST);
   function draw(i, w, h, sx, sy, sw, sh) {
@@ -175,11 +178,11 @@
   // Always from the full-size file. Gives nothing back when that file is too small to look sharp.
   async function canvas(p) {
     // Asked for in the way that lets the wall read its colors. Failing that, just the picture.
-    const i = await load(p.src, 60000, true).catch(() => load(p.src, 60000)), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
+    const i = await load(p.src, 60000, true).catch(() => load(p.src, 60000)), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), s = scale(w, h);
     if (Math.min(w, h) < LEAST) { i.src = ''; return null; }
     const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null, pal: null };
-    // The strip is always filled, cropped from the middle.
-    { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
+    { const sw = Math.min(w, TOP[0] / s), sh = Math.min(h, TOP[1] / s); got.strip = draw(i, sw * s, sh * s, (w - sw) / 2, (h - sh) / 2, sw, sh); }
+    if (!fills(w, h)) got.strip.className = 'whole';
     i.src = '';
     try { got.pal = Match.pixels(got.strip); } catch (e) {}
     p.dark = !!got.pal && Match.dark(got.pal);

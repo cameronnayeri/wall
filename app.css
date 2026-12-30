@@ -60,16 +60,20 @@ input{user-select:text;-webkit-user-select:text}
 .head .ar{font-size:52px;line-height:44px;min-width:56px;text-align:center}
 .none{color:var(--soft)}
 .home{position:absolute;inset:0;display:flex}
-.home .pic{position:relative;flex:none;width:400px;height:1366px;overflow:hidden;background:#000}
+.home .pic{position:absolute;left:20px;top:20px;width:984px;height:620px;overflow:hidden;background:#000}
 .pane{position:absolute;inset:0;background:#000;transition:opacity 1.4s}
-.pane canvas{width:100%;height:100%;object-fit:cover;display:block}
-.frames{height:100%;display:flex;flex-direction:column;gap:8px}
-.frames img{flex:1;min-height:0;width:100%;object-fit:cover;display:block}
+.pane canvas{width:100%;height:100%;object-fit:cover;display:block}.pane .whole{object-fit:contain}
+.frames{height:100%;display:flex;justify-content:center;gap:8px}
+.frames img{flex:0 1 auto;min-width:0;height:100%;max-width:100%;object-fit:contain;display:block}
 .say{height:100%;padding:52px 0 0 56px;overflow:hidden}
 .say p{font-size:64px;line-height:68px;letter-spacing:-2px;overflow-wrap:anywhere}
 .say .long{font-size:40px;line-height:48px;letter-spacing:-1px}
 .say .n{font-size:200px;line-height:180px;letter-spacing:-12px;margin:0 0 24px -10px}
-.home .side{flex:1;min-width:0;padding:44px 56px 28px;display:flex;flex-direction:column;justify-content:space-between}
+.home .side{position:absolute;left:20px;right:20px;top:652px;bottom:20px;display:grid;grid-template-columns:486px 486px;gap:12px}
+.half{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
+.time{padding:12px 24px 14px;flex:none}
+.off{font-size:22px;line-height:30px;margin-top:8px}
+.home .time .clock{font-size:102px;line-height:106px;letter-spacing:-5px}
 .clock{font-size:128px;line-height:124px;letter-spacing:-6px;margin:0 0 8px -6px}
 .home .top{display:flex;justify-content:space-between}
 .buy{flex:1.4;font-size:22px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -83,7 +87,8 @@ input{user-select:text;-webkit-user-select:text}
 .home .it em{font-size:22px}
 .home .more{min-height:34px;font-size:22px;line-height:30px}
 .home .none{font-size:25px}
-.fore{display:grid;grid-template-columns:150px 76px 76px 1fr;white-space:nowrap}
+.fore{display:grid;grid-template-columns:120px 62px 62px 1fr;white-space:nowrap;font-size:24px;line-height:34px;margin-top:8px}
+.fore .s{font-size:18px;line-height:24px}
 .month{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px}
 .month button,.month span.d{height:66px;color:var(--soft);position:relative;display:block}
 .month b{font-weight:400;display:block}
@@ -143,17 +148,10 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .skyold{position:absolute;inset:0;width:100%;height:100%;transition:opacity 1.4s}
 .sky #main,.sky .home .pic,.sky .pane{background:none}
 .sky .tiles div,.sky .shots button{background:none!important}
-.sky .page,.sky .say,.sky .home .side>*{background:var(--box)}
+.sky .page,.sky .say,.sky .time,.sky .half>section{background:var(--box)}
 .sky .pane.box{background:var(--box)}
 .sky #main .page{inset:20px;padding:36px}
-.sky .home .pic{width:380px;height:1326px;margin:20px 0 0 20px}
-.sky .home .side{padding:20px 20px 20px 12px;justify-content:flex-start;gap:12px}
-.sky .home .side>*{padding:12px 24px 14px}
-.sky .home .side>:last-child{flex:1}
-.sky .home .side>p{padding:20px 24px}
 .sky .home .bar{border-top:0}
-.sky .home .fore{margin-top:10px}
-.sky .home .mic{left:43px;bottom:44px}.sky .home .love{left:129px}.sky .home .skip{left:215px}.sky .home .gear{left:301px}
 .sky #saver .page{background:#000!important}
 .sky .phone:not(.first):not(.sign){inset:calc(env(safe-area-inset-top) + 10px) 10px 0;padding:20px 18px 0;background:var(--box)}
 .sky .first{padding-left:10px;padding-right:10px}
@@ -171,9 +169,9 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .love span{letter-spacing:1px}
 .love.mic{display:inline-flex;justify-content:center;left:156px;color:#fff;font-size:30px;line-height:40px}.love.mic svg{width:34px;height:34px}
 .love[hidden]{display:none!important}
-/* four in a row under the picture */
+/* four in a column at the picture's right edge, clear of a tall one in the middle */
 .home .mic{width:76px;height:76px}.home .mic svg{width:34px;height:34px}.home .love.mic svg{width:30px;height:30px}
-.home .mic{left:33px}.home .love{left:119px}.home .skip{left:205px}.home .gear{left:291px}
+.home .mic{left:auto;right:40px;bottom:auto;top:544px}.home .skip{top:458px}.home .love{top:372px}.home .mic:not(.love):not(.skip):not(.gear){top:286px}
 .skip svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #big{position:absolute;left:56px;right:56px;bottom:36px;display:flex;justify-content:space-between;opacity:0;pointer-events:none;transition:opacity .35s}
 #big.on{opacity:1;pointer-events:auto}
@@ -264,13 +262,12 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .flip h2,.phone .flip h2{font-weight:600}
 .list h2{color:var(--ink);font-weight:600;font-size:30px}
 .date{font-weight:600}
-.home section{padding-bottom:8px}
+.home section{padding-bottom:10px;flex:none}
+.half:first-child>:last-child,.half:last-child>:first-child{flex:1}
+.home .half:last-child>:last-child{padding-bottom:0}.home .half:last-child>:last-child .bar{margin-bottom:0}
 .bar,.sky .home .bar,.sky .first .bar{border:0;background:#222;padding:0 24px;height:54px;flex:none;margin-bottom:6px}
 .sky .bar,.sky .home .bar,.sky .first .bar{background:rgba(0,0,0,.42)}
 .ttl{font-weight:600;font-size:32px;letter-spacing:-.6px}.ttl i{font-weight:400}
-.sky .home .side>section{padding:0 0 10px}
-.home .side>section:not(:last-child)>.bar:last-child{margin-bottom:0}
-.sky .home .side>section:has(>.bar:last-child){padding-bottom:0}
 .home section>.it,.home section>.none,.home section>.more,.home section>.cal{margin-left:24px;margin-right:24px}
 .home .it{font-size:24px}.home .it em{font-size:21px}
 .home .it>.w:first-child,.home section>.none,.home section>.more{padding-left:44px}
@@ -310,3 +307,4 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .phone .love{min-height:56px;font-size:24px}.phone .love svg{width:32px;height:32px}
 .phone .one{display:block;max-width:100%;max-height:62vh;margin-bottom:14px}
 .phone main a{color:inherit;text-underline-offset:5px}
+.ttl{white-space:nowrap}

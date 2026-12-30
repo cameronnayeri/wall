@@ -219,17 +219,17 @@
     todo: (q) => section('todo', q), reminders: (q) => section('reminder', q), events: (q) => section('event', q),
     home() {
       const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, '');
-      // Three lists share the room there is. The longest gives way first.
+      // To dos and reminders share the left column, events have the room above the calendar. The longer list gives way first.
       const all = ['todo', 'reminder', 'event'].map((k) => ({ k, l: coming(k) })), high = (x) => (x.l.length ? x.n * 42 + (x.n < x.l.length ? 34 : 0) : 38);
-      let room = (conf().look === 'black' ? 405 : 358) + (6 - (grid.split('<button').length - 1) / 7) * 44 - (off ? 90 : 0);
+      const squeeze = (l, room) => { while (l.reduce((s, x) => s + high(x), 0) > room) { const b = l.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; } };
       all.forEach((x) => { x.n = x.l.length; });
-      while (all.reduce((s, x) => s + high(x), 0) > room) { const b = all.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; }
+      squeeze(all.slice(0, 2), 246 - (off ? 112 : 0)); squeeze(all.slice(2), 252 + (6 - (grid.split('<button').length - 1) / 7) * 44);
       const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + skip('mic') + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
-        (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
-        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' + (conf().look === 'black' ? '' : '</div>') +
-        block(all[0]) + block(all[1]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section>' + block(all[2]) + '</div></div>';
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + skip('mic') + go('settings', GEAR, 'mic gear') + '<div class="side"><div class="half"><div class="time"><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' +
+        (off ? '<p class="off">No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
+        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div></div>' +
+        block(all[0]) + block(all[1]) + '</div><div class="half">' + block(all[2]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section></div></div></div>';
     },
     shopping(q) {
       const l = shop().map((i) => Object.assign(i, { tick: true }));
@@ -404,7 +404,7 @@
       }
     },
     // Shown while a picture is on its way.
-    loading: { can: () => false, make: async () => ({ pane: '<canvas class="pat" width="800" height="2732"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => ascii(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
+    loading: { can: () => false, make: async () => ({ pane: '<canvas class="pat" width="1968" height="1240"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => ascii(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
     note: {
       can: () => Store.all('note').length > 0,
       async make() {
