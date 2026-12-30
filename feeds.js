@@ -128,7 +128,7 @@
   // Every dark picture that turns up is remembered, so there is always something for the night.
   function dusk(p) { if (p.gif) return; const l = ls.get('arena.dusk', []).filter((x) => x.id !== p.id); l.push(p); ls.set('arena.dusk', l.slice(-150)); }
   function again() {
-    const last = ls.get('shown', []).slice(0, 8).map((p) => p.id), l = ls.get('arena.dusk', []).filter((p) => !hidden(p.id)), some = l.filter((p) => last.indexOf(p.id) < 0);
+    const last = ls.get('shown', []).slice(0, 8).map((p) => p.id), l = ls.get('arena.dusk', []).concat(Store.all('pic').filter((k) => k.data.keep && k.data.pic && k.data.pic.dark && !k.data.pic.gif && /^arena/.test(k.data.pic.id)).map((k) => k.data.pic)).filter((p) => !hidden(p.id)), some = l.filter((p) => last.indexOf(p.id) < 0);
     return l.length ? pick(some.length ? some : l) : null;
   }
   // Looks at small copies to find a dark one, without loading the big files.

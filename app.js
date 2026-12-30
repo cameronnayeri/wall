@@ -165,6 +165,17 @@
   const temp = () => { const w = Feeds.now(); return w ? w.temp : ''; };
   const offline = () => { const s = Store.status(); return s.cloud && s.signedIn && s.failing && Date.now() - s.lastOk > 90000; };
   const GEAR = '<svg viewBox="0 0 24 24" aria-label="Settings"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>';
+  // ---- hearts. A hearted picture is saved with its details, so it stays after the wall has moved on.
+  const loved = (id) => { const k = Store.get('pic-' + id); return !!(k && k.data.keep); };
+  let beat = 0;
+  const heart = (id, cls) => btn('heart', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2C5.2 15.4 3 12.2 3 8.9 3 6.2 5 4.3 7.5 4.3c1.9 0 3.5 1 4.5 2.8 1-1.8 2.6-2.8 4.5-2.8C19 4.3 21 6.2 21 8.9c0 3.3-2.2 6.5-9 11.3z"/></svg><span>..</span>', 'love ' + (cls || '') + (loved(id) ? ' on' : '') + (Date.now() - beat < 600 ? ' just' : ''), ' data-id="' + esc(id) + '" aria-pressed="' + loved(id) + '" aria-label="Heart this picture"');
+  const hearts = () => Store.all('pic').filter((k) => k.data.keep && k.data.pic && (!k.data.pic.photo || Store.get(k.data.pic.photo))).sort((a, b) => (b.data.at || b.edited_at) - (a.data.at || a.edited_at)).map((k) => k.data.pic);
+  const tile = (p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.channel || p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"');
+  // The hearts on Home and under the big picture follow whatever is up.
+  function showHeart() {
+    const id = shown && shown.id, a = main.querySelector('.home .love'), b = root.querySelector('#big .love');
+    [[a, 'mic'], [b, '']].forEach((x) => { if (x[0]) x[0].outerHTML = id ? heart(id, x[1]) : '<button class="love ' + x[1] + '" hidden></button>'; });
+  }
   const mic = () => Store.cloud() ? btn('speak', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>', 'mic', ' aria-label="Speak"') : '';
   function monthGrid(first, sel, kind) {
     const d = date(first), lead = (d.getDay() + 6) % 7, m = first.slice(0, 7), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), n = Math.ceil((lead + days) / 7) * 7;
@@ -214,7 +225,7 @@
       while (all.reduce((s, x) => s + high(x), 0) > room) { const b = all.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; }
       const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
         '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' + (conf().look === 'black' ? '' : '</div>') +
         block(all[0]) + block(all[1]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section>' + block(all[2]) + '</div></div>';
@@ -236,13 +247,17 @@
     },
     pictures() {
       const l = ls.get('shown', []).filter((p) => { if (/^(own|met)-/.test(p.id)) return false; const x = Store.get('pic-' + p.id); return !(x && x.data.hide) && (!nightly() || (p.dark && !p.gif)); }).slice(0, 6);
-      return page(head('Recent pictures') + '<div class="tiles">' + l.map((p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.channel || p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"')).join('') + (l.length ? '' : '<p class="none">' + (nightly() ? 'Only dark pictures at night, and none yet' : 'Nothing yet') + '</p>') + '</div>');
+      return page(head('Recent pictures', go('hearts', 'Hearts')) + '<div class="tiles">' + l.map(tile).join('') + (l.length ? '' : '<p class="none">' + (nightly() ? 'Only dark pictures at night, and none yet' : 'Nothing yet') + '</p>') + '</div>');
+    },
+    hearts(q) {
+      const all = hearts(), l = nightly() ? all.filter((p) => p.dark && !p.gif) : all, n = Math.ceil(l.length / 6), at = n ? (Number(q.p) || 0) % n : 0, away = all.length - l.length;
+      return page(head('Hearts', go('pictures', 'Recent pictures')) + '<div class="tiles">' + l.slice(at * 6, at * 6 + 6).map(tile).join('') + (all.length ? '' : '<p class="none">Tap the heart on a picture to keep it here</p>') + '</div><div class="acts">' + (n > 1 ? btn('more', 'Page ' + (at + 1) + ' of ' + n + ', show more', '', ' data-k="p"') : '') + (away ? '<span class="g">' + away + ' too bright for night, back in the morning</span>' : '') + '</div>');
     },
     picture(q) {
-      const p = ls.get('shown', []).find((x) => x.id === q.id);
+      const p = ls.get('shown', []).find((x) => x.id === q.id) || ((k) => k && k.data.pic)(Store.get('pic-' + q.id));
       if (!p) return PAGES.pictures();
-      const k = Store.get('pic-' + p.id), info = [['Artist', p.artist], ['Title', p.title], ['Made', [p.made, p.medium].filter(Boolean).join(', ')], ['From', p.from + (p.channel ? ', ' + p.channel : '')]].filter((r) => r[1]).map((r) => [r[0], esc(String(r[1]).slice(0, 110))]);
-      return page('<div class="shot"><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.src) + '"') + '></div>' + rows(info) + '<div class="in acts">' + (p.photo ? '' : btn('keep', k && k.data.keep ? 'Kept' : 'Keep', '', ' data-id="' + esc(p.id) + '"') + btn('hide', 'Never show again', 'g', ' data-id="' + esc(p.id) + '"')) + btn('back', 'Back', 'g') + '</div>');
+      const info = [['Artist', p.artist], ['Title', p.title], ['Made', [p.made, p.medium].filter(Boolean).join(', ')], ['From', p.from + (p.channel ? ', ' + p.channel : '')]].filter((r) => r[1]).map((r) => [r[0], esc(String(r[1]).slice(0, 110))]);
+      return page('<div class="shot"><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.src) + '"') + '></div>' + rows(info) + '<div class="in acts">' + heart(p.id) + (p.photo ? '' : btn('hide', 'Never show again', 'g', ' data-id="' + esc(p.id) + '"')) + btn('back', 'Back', 'g') + '</div>');
     },
     note(q) {
       const n = Store.get(q.id);
@@ -347,6 +362,7 @@
     photos(main);
     const pic = main.querySelector('.home .pic');
     if (pic && pane) { pane.style.opacity = 1; pic.appendChild(pane); }
+    showHeart();
     paintSky();
   }
 
@@ -462,7 +478,7 @@
           saver.appendChild(d); d.offsetWidth; d.style.opacity = 1;
           setTimeout(() => { if (was) { was.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; }); was.remove(); } }, 1600);
           if (s.after) s.after(d);
-          setPane(s);
+          setPane(s); showHeart();
           break;
         } catch (e) { if (only) break; }
       }
@@ -533,9 +549,18 @@
     home() {
       const t = today(), d = date(t), w = Feeds.now(), l = shop().filter((i) => !i.on);
       const block = (k, tab, rows, none) => '<section><div class="bar">' + btn('tab', NAME[k] + ' <i>&rsaquo;</i>', 'ttl', ' data-k="' + tab + '"') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + ONE[k] + '"') + '</div>' + (rows.slice(0, 6).map((i) => item(i)).join('') || '<p class="none">' + none + '</p>') + (rows.length > 6 ? btn('tab', (rows.length - 6) + ' more', 'g more', ' data-k="' + tab + '"') : '') + '</section>';
-      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g">' + w.temp + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
+      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g">' + w.temp + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'Hearts <i>&rsaquo;</i>', 'ttl', ' data-k="hearts"') + '</div><p class="g">' + ((n) => n ? n + (n === 1 ? ' picture' : ' pictures') : 'None yet')(hearts().length) + '</p></section>' + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
     },
     shopping() { return phoneTop('Shopping') + '<main>' + (shop().map((i) => item(Object.assign(i, { tick: true }), true)).join('') || '<p class="none">Nothing to buy</p>') + form('shop', 'Add to shopping', 'Oat milk', '') + '</main>'; },
+    hearts() {
+      const l = hearts();
+      return phoneTop('Hearts') + '<main>' + (l.length ? '<div class="shots">' + l.map((p) => btn('seepic', '<img alt="' + esc(p.title || 'Picture') + '" loading="lazy" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '>', '', ' data-id="' + esc(p.id) + '"')).join('') + '</div>' : '<p class="none">Tap the heart on a picture on the wall and it shows up here.</p>') + '</main>';
+    },
+    picture() {
+      const k = P.pic && Store.get('pic-' + P.pic), p = k && k.data.pic;
+      if (!p) return PHONE.hearts();
+      return btn('tab', '<i>&lsaquo;</i> Hearts', 'up', ' data-k="hearts" data-back="1"') + '<main><img class="one" alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.src) + '"') + '><p>' + esc(p.title || p.from) + '<br><span class="g">' + esc(p.channel || '') + '</span></p>' + heart(p.id) + (/^arena-\d+$/.test(p.id) ? '<p><a href="https://www.are.na/block/' + p.id.slice(6) + '" target="_blank" rel="noopener">See it on Are.na</a></p>' : '') + '</main>';
+    },
     more() {
       const c = Feeds.channels(), s = Store.status(), n = Store.all('note').sort((a, b) => b.data.at - a.data.at), ph = Store.all('photo').sort((a, b) => b.edited_at - a.edited_at).slice(0, 30), msg = P.msg ? '<p class="msg" role="status">' + esc(P.msg) + '</p>' : '';
       return phoneTop('More') + '<main>' + (conf().off.note ? '' : '<h2 style="margin-top:0">Notes on the wall</h2>' + n.map((i) => item({ id: i.id, text: i.data.text }, true)).join('') + form('note', 'Leave a note', 'There is soup in the fridge', '')) +
@@ -597,6 +622,7 @@
   const ACT = {
     go: (d) => to(d.to, d.back), back, swap,
     view(d) { ls.set('view.' + d.k, wide(d.k) ? 'week' : 'month'); slide('m-fade'); draw(); },
+    hearts() { W.saver = false; full = 0; light(true); to('hearts'); },
     recent() { W.saver = false; full = 0; light(true); to('pictures'); },
     shut() { full = 0; light(true); },
     full() { W.saver = true; full = Date.now(); light(true); },
@@ -618,7 +644,13 @@
     edit(d) { const i = Store.get(d.id); if (!i) return; if (isPhone) { P.sheet = { id: d.id, kind: i.kind }; phone(); } else to('add?edit=' + d.id); },
     erase(d) { const i = Store.get(d.id); if (!i) return; Store.remove(d.id); if (isPhone) { P.sheet = null; phone(); } else back(); toast('Deleted ' + i.data.text, () => Store.restore(i)); },
     unsheet() { P.sheet = null; phone(); },
-    keep(d) { const p = ls.get('shown', []).find((i) => i.id === d.id), k = Store.get('pic-' + d.id); Store.put('pic', { keep: !(k && k.data.keep), pic: p }, 'pic-' + d.id); },
+    heart(d) {
+      const k = Store.get('pic-' + d.id), p = ls.get('shown', []).find((i) => i.id === d.id) || (k && k.data.pic);
+      if (!p) return;
+      beat = Date.now(); if (full) full = beat;
+      Store.put('pic', { keep: !loved(d.id), pic: p, at: Date.now(), hide: false }, 'pic-' + d.id);
+    },
+    seepic(d) { P.pic = d.id; ACT.tab({ k: 'picture' }); },
     hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
@@ -740,7 +772,7 @@
     }
     running = true;
     if (isPhone) { phone(); return; }
-    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver"></div><div id="big">' + btn('recent', 'Recent pictures') + btn('shut', 'Close', 'g') + '</div><div id="dim"></div></div>';
+    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver"></div><div id="big">' + btn('recent', 'Recent pictures') + btn('hearts', 'Hearts') + '<button class="love" hidden></button>' + btn('shut', 'Close', 'g') + '</div><div id="dim"></div></div>';
     main = document.getElementById('main'); saver = document.getElementById('saver'); dim = document.getElementById('dim');
     W.saver = true; W.page = 'home'; W.hist = []; shown = null; changing = false; full = 0; pane = null;
     fit(); draw(); light(true); change(Q.get('show'));

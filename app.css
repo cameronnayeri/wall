@@ -164,6 +164,13 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .mic{position:absolute;left:32px;bottom:32px;width:88px;height:88px;border-radius:50%;background:#000;display:grid;place-items:center}
 .mic svg{width:40px;height:40px;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round}
 .gear{left:auto;right:auto;left:280px}
+.love{display:inline-flex;align-items:center;gap:3px}
+.love svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;transition:fill .2s}
+.love.on svg{fill:currentColor}.love.just svg{animation:pop .4s}
+.love span{letter-spacing:1px}
+.love.mic{display:inline-flex;justify-content:center;left:156px;color:#fff;font-size:30px;line-height:40px}.love.mic svg{width:34px;height:34px}
+.love[hidden]{display:none!important}
+.sky .home .love{left:166px}
 #big{position:absolute;left:56px;right:56px;bottom:36px;display:flex;justify-content:space-between;opacity:0;pointer-events:none;transition:opacity .35s}
 #big.on{opacity:1;pointer-events:auto}
 #big button{min-height:72px;min-width:120px}#big button:last-child{text-align:right}
@@ -271,3 +278,7 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 #saver{transform:scale(.96);transition:opacity .9s,transform .5s cubic-bezier(.2,.7,.2,1)}
 #saver.on{transform:none}#saver.large{transition-duration:.3s,.4s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.phone .love{min-height:56px;font-size:24px}.phone .love svg{width:32px;height:32px}
+.phone .one{display:block;max-width:100%;max-height:62vh;margin-bottom:14px}
+.phone main a{color:inherit;text-underline-offset:5px}
