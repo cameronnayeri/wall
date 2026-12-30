@@ -169,6 +169,7 @@
   const loved = (id) => { const k = Store.get('pic-' + id); return !!(k && k.data.keep); };
   let beat = 0;
   const heart = (id, cls) => btn('heart', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2C5.2 15.4 3 12.2 3 8.9 3 6.2 5 4.3 7.5 4.3c1.9 0 3.5 1 4.5 2.8 1-1.8 2.6-2.8 4.5-2.8C19 4.3 21 6.2 21 8.9c0 3.3-2.2 6.5-9 11.3z"/></svg><span>..</span>', 'love ' + (cls || '') + (loved(id) ? ' on' : '') + (Date.now() - beat < 600 ? ' just' : ''), ' data-id="' + esc(id) + '" aria-pressed="' + loved(id) + '" aria-label="Heart this picture"');
+  const skip = (cls) => btn('skip', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>', 'skip ' + (cls || ''), ' aria-label="Next picture"');
   const hearts = () => Store.all('pic').filter((k) => k.data.keep && k.data.pic && (!k.data.pic.photo || Store.get(k.data.pic.photo))).sort((a, b) => (b.data.at || b.edited_at) - (a.data.at || a.edited_at)).map((k) => k.data.pic);
   const tile = (p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.channel || p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"');
   // The hearts on Home and under the big picture follow whatever is up.
@@ -225,7 +226,7 @@
       while (all.reduce((s, x) => s + high(x), 0) > room) { const b = all.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; }
       const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + skip('mic') + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
         '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' + (conf().look === 'black' ? '' : '</div>') +
         block(all[0]) + block(all[1]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section>' + block(all[2]) + '</div></div>';
@@ -650,6 +651,8 @@
       beat = Date.now(); if (full) full = beat;
       Store.put('pic', { keep: !loved(d.id), pic: p, at: Date.now(), hide: false }, 'pic-' + d.id);
     },
+    // The next picture now. When it is still on its way, the loading screen holds its place.
+    skip() { if (full) full = Date.now(); change(Feeds.ready('arena') ? 'arena' : 'loading'); },
     seepic(d) { P.pic = d.id; ACT.tab({ k: 'picture' }); },
     hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
@@ -772,7 +775,7 @@
     }
     running = true;
     if (isPhone) { phone(); return; }
-    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver"></div><div id="big">' + btn('recent', 'Recent pictures') + btn('hearts', 'Hearts') + '<button class="love" hidden></button>' + btn('shut', 'Close', 'g') + '</div><div id="dim"></div></div>';
+    root.innerHTML = '<div id="stage"><div id="main"></div><div id="saver"></div><div id="big">' + btn('recent', 'Recent pictures') + btn('hearts', 'Hearts') + '<button class="love" hidden></button>' + skip() + btn('shut', 'Close', 'g') + '</div><div id="dim"></div></div>';
     main = document.getElementById('main'); saver = document.getElementById('saver'); dim = document.getElementById('dim');
     W.saver = true; W.page = 'home'; W.hist = []; shown = null; changing = false; full = 0; pane = null;
     fit(); draw(); light(true); change(Q.get('show'));
@@ -790,7 +793,7 @@
     if (n && W.saver && !black() && part() !== 'night' && !conf().off.note) change('note');
     if (Feeds.channels().length !== hadChannels) { hadChannels = Feeds.channels().length; if (hadChannels) Feeds.prepare('arena'); }
   });
-  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'loading') change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
+  window.App = { pictureReady(k) { if (running && !isPhone && (W.saver || W.page === 'home') && !black() && shown && shown.kind === 'loading') change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
   addEventListener('resize', fit);
   start(); Feeds.weather(); Store.sync();
   setInterval(() => { if (running) isPhone ? beatMinute() : tickWall(); }, 1000);

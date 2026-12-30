@@ -79,7 +79,7 @@
     return g.map((c) => { const l = base + (c[0] - lo) / own * span, k = t.c * Math.min(1, 0.35 * Math.min(1, l / 0.05) + 2 * l); return rgb([l, c[1] * k, c[2] * k]); });
   }
   const noise = new Float32Array(65536); { let a = 5; const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; for (let i = 0; i < 65536; i++) noise[i] = r() + r() - 1; }
-  // Paints it with the grain, and says how black the boxes must be for white text to read at 6 to 1.
+  // Paints it with the grain, and says how black the boxes must be for white text to read at 7.5 to 1.
   function paint(cv, p, way, time, w, h) {
     const g = field(p, way, time), im = new ImageData(w, h), d = im.data; let o = 0, top = 0, q = g[0];
     const glow = (c, k) => 0.2126 * lin(c[0] * k) + 0.7152 * lin(c[1] * k) + 0.0722 * lin(c[2] * k);
@@ -91,7 +91,7 @@
       d[o++] = 255;
     }
     cv.width = w; cv.height = h; cv.getContext('2d').putImageData(im, 0, 0);
-    let a = 0.16; while (a < 0.8 && 1.05 / (glow(q, 1 - a) + 0.05) < 6) a += 0.01;
+    let a = 0.16; while (a < 0.8 && 1.05 / (glow(q, 1 - a) + 0.05) < 7.5) a += 0.01;
     return a;
   }
   // Dark enough for a bedroom at night: dim overall, and no large bright patch either.

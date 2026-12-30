@@ -93,8 +93,8 @@ rows.forEach((q) => { const l = glow(q, 1); if (l > most) { most = l; top = q; }
       p[o + 3] = 255; o += 4;
     }
     g.putImageData(im, 0, 0);
-    // How black the boxes must be for white text to read at 6 to 1 on the brightest part.
-    let a = 0.16; while (a < 0.8 && 1.05 / (glow(top, 1 - a) + 0.05) < 6) a += 0.01;
+    // How black the boxes must be for white text to read at 7.5 to 1 on the brightest part.
+    let a = 0.16; while (a < 0.8 && 1.05 / (glow(top, 1 - a) + 0.05) < 7.5) a += 0.01;
     return a;
   }
 

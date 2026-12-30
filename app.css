@@ -1,7 +1,8 @@
 @font-face{font-family:Switzer;font-weight:400;src:url(fonts/switzer-400.woff2) format("woff2");font-display:block}
+@font-face{font-family:Switzer;font-weight:600;src:url(fonts/switzer-600.woff2) format("woff2");font-display:block}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 :root{--ink:#fff;--soft:#999;--line:#2b2b2b;--paper:#000}
-.sky{--soft:rgba(255,255,255,.87);--line:rgba(255,255,255,.26);--box:rgba(0,0,0,.5)}
+.sky{--soft:rgba(255,255,255,.72);--line:rgba(255,255,255,.26);--box:rgba(0,0,0,.5)}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;overscroll-behavior:none}
 body{position:fixed;inset:0;color:var(--ink);font:400 28px/38px Switzer,"Open Sans",Helvetica,sans-serif;letter-spacing:-.2px;touch-action:manipulation;-webkit-text-size-adjust:100%}
 h1,h2,p{margin:0;font:inherit;letter-spacing:inherit}
@@ -152,7 +153,7 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .sky .home .side>p{padding:20px 24px}
 .sky .home .bar{border-top:0}
 .sky .home .fore{margin-top:10px}
-.sky .home .mic{left:44px;bottom:44px}.sky .home .gear{left:288px}
+.sky .home .mic{left:43px;bottom:44px}.sky .home .love{left:129px}.sky .home .skip{left:215px}.sky .home .gear{left:301px}
 .sky #saver .page{background:#000!important}
 .sky .phone:not(.first):not(.sign){inset:calc(env(safe-area-inset-top) + 10px) 10px 0;padding:20px 18px 0;background:var(--box)}
 .sky .first{padding-left:10px;padding-right:10px}
@@ -170,7 +171,10 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .love span{letter-spacing:1px}
 .love.mic{display:inline-flex;justify-content:center;left:156px;color:#fff;font-size:30px;line-height:40px}.love.mic svg{width:34px;height:34px}
 .love[hidden]{display:none!important}
-.sky .home .love{left:166px}
+/* four in a row under the picture */
+.home .mic{width:76px;height:76px}.home .mic svg{width:34px;height:34px}.home .love.mic svg{width:30px;height:30px}
+.home .mic{left:33px}.home .love{left:119px}.home .skip{left:205px}.home .gear{left:291px}
+.skip svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #big{position:absolute;left:56px;right:56px;bottom:36px;display:flex;justify-content:space-between;opacity:0;pointer-events:none;transition:opacity .35s}
 #big.on{opacity:1;pointer-events:auto}
 #big button{min-height:72px;min-width:120px}#big button:last-child{text-align:right}
@@ -254,6 +258,30 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .phone .shots button{aspect-ratio:1;background:#1a1a1a;overflow:hidden}.phone .shots img{width:100%;height:100%;object-fit:cover;display:block}
 .phone .msg{color:var(--soft);font-size:16px;line-height:22px;margin-top:12px}
 .sign{position:absolute;inset:0;margin:auto;width:min(340px,86vw);height:360px}
+
+/* ---- levels: a section's name is semibold on its own darker strip, what's in it is lighter and set in */
+.head h1,.phone h1,.phone.sheet h1{font-weight:600}
+.flip h2,.phone .flip h2{font-weight:600}
+.list h2{color:var(--ink);font-weight:600;font-size:30px}
+.date{font-weight:600}
+.home section{padding-bottom:8px}
+.bar,.sky .home .bar,.sky .first .bar{border:0;background:#222;padding:0 24px;height:54px;flex:none;margin-bottom:6px}
+.sky .bar,.sky .home .bar,.sky .first .bar{background:rgba(0,0,0,.42)}
+.ttl{font-weight:600;font-size:32px;letter-spacing:-.6px}.ttl i{font-weight:400}
+.sky .home .side>section{padding:0 0 10px}
+.home .side>section:not(:last-child)>.bar:last-child{margin-bottom:0}
+.sky .home .side>section:has(>.bar:last-child){padding-bottom:0}
+.home section>.it,.home section>.none,.home section>.more,.home section>.cal{margin-left:24px;margin-right:24px}
+.home .it{font-size:24px}.home .it em{font-size:21px}
+.home .it>.w:first-child,.home section>.none,.home section>.more{padding-left:44px}
+.home .none{font-size:24px}
+.phone section{padding-bottom:6px}
+.phone .bar,.sky .first .bar{height:50px;padding:0 16px;margin-bottom:4px}.phone .ttl{font-size:23px;letter-spacing:-.4px}
+.sky .first section{padding:0 0 8px}
+.first section>.it,.first section>p,.first section>.more{margin-left:16px;margin-right:16px}
+.first section>.it{font-size:19px}
+.first .it>.w:first-child,.first section>p,.first section>.more{padding-left:46px}
+.phone h2{color:var(--ink);font-weight:600;font-size:21px;line-height:26px;margin:34px 0 8px}
 
 /* ---- motion: short, and only when something was tapped */
 @keyframes from-right{from{opacity:0;transform:translateX(36px)}}

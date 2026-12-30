@@ -67,7 +67,7 @@
   async function ask(path) {
     for (;;) {
       const t = Date.now(), sent = ls.get('arena.sent', []).filter((x) => x > t - MINUTE && x <= t), hold = ls.get('arena.hold', 0) - t;
-      const ms = hold > 0 && hold <= 5 * MINUTE ? hold : sent.length >= 12 ? sent[0] + MINUTE - t : 0;
+      const ms = hold > 0 && hold <= 5 * MINUTE ? hold : sent.length >= 20 ? sent[0] + MINUTE - t : 0;
       if (ms <= 0) { ls.set('arena.sent', sent.concat(t)); break; }
       await new Promise((ok) => setTimeout(ok, ms + 50));
     }
@@ -86,6 +86,9 @@
   let why = '';
   async function wander() {
     if (added().filter(allowed).length && Math.random() < 0.25) return pick(added().filter(allowed));
+    // Skipping quickly: go back to channels already met, which takes one call instead of three.
+    const busy = ls.get('arena.sent', []).filter((x) => x > Date.now() - MINUTE).length > 6, met = found().filter(allowed);
+    if (busy && met.length > 3) return pick(met);
     // After a refusal, leave it alone for an hour and use the channels already met.
     if (ls.get('arena.refused', 0) < Date.now() - 60 * MINUTE) try {
       const n = ls.get('arena.pages.' + BOARD, 1), j = await contents('channels/' + BOARD + '/contents?per=50&page=' + (1 + Math.floor(Math.random() * n)));
