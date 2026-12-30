@@ -162,6 +162,8 @@
   }
 
   const shop = () => Store.all('shop').map((i) => ({ id: i.id, text: i.data.text, on: !!i.data.done, at: i.data.made || 0 })).sort((a, b) => a.on - b.on || a.at - b.at);
+  // The degree sign is small and hangs outside, so numbers line up by their digits.
+  const deg = (v) => String(v).replace('°', '') + '<i class="dg">°</i>';
   const temp = () => { const w = Feeds.now(); return w ? w.temp : ''; };
   const offline = () => { const s = Store.status(); return s.cloud && s.signedIn && s.failing && Date.now() - s.lastOk > 90000; };
   const GEAR = '<svg viewBox="0 0 24 24" aria-label="Settings"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>';
@@ -184,6 +186,17 @@
     for (let i = 0; i < n; i++) {
       const k = add(first, i - lead);
       h += '<button data-act="day" data-day="' + k + '" class="' + (k.slice(0, 7) !== m ? 'out ' : '') + (things(kind || 'event', k).some((x) => !x.on) ? 'has ' : '') + (k === today() ? 'now ' : '') + (k === sel ? 'sel' : '') + '"><b>' + date(k).getDate() + '</b>' + xo(k) + '<u></u></button>';
+    }
+    return '<div class="month">' + h + '</div>';
+  }
+
+  // Home's calendar: five weeks that move along with the days, last week on top.
+  function weeksGrid() {
+    const t = today(), from = add(t, -((date(t).getDay() + 6) % 7) - 7);
+    let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
+    for (let i = 0; i < 35; i++) {
+      const k = add(from, i), n = date(k).getDate();
+      h += '<button data-act="day" data-day="' + k + '" class="' + (k < t ? 'out ' : '') + (k >= t && things('event', k).length ? 'has ' : '') + (k === t ? 'now' : '') + '"><b>' + (n === 1 ? '<small>' + MON[date(k).getMonth()].slice(0, 3) + '</small> ' : '') + n + '</b>' + xo(k) + '<u></u></button>';
     }
     return '<div class="month">' + h + '</div>';
   }
@@ -218,18 +231,21 @@
   const PAGES = {
     todo: (q) => section('todo', q), reminders: (q) => section('reminder', q), events: (q) => section('event', q),
     home() {
-      const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, '');
-      // To dos and reminders share the left column, events have the room above the calendar. The longer list gives way first.
-      const all = ['todo', 'reminder', 'event'].map((k) => ({ k, l: coming(k) })), high = (x) => (x.l.length ? x.n * 42 + (x.n < x.l.length ? 34 : 0) : 38);
-      const squeeze = (l, room) => { while (l.reduce((s, x) => s + high(x), 0) > room) { const b = l.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; } };
-      all.forEach((x) => { x.n = x.l.length; });
-      squeeze(all.slice(0, 2), 246 - (off ? 112 : 0)); squeeze(all.slice(2), 252 + (6 - (grid.split('<button').length - 1) / 7) * 44);
-      const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
-      const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<button class="love mic" hidden></button>' + skip('mic') + go('settings', GEAR, 'mic gear') + '<div class="side"><div class="half"><div class="time"><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' +
-        (off ? '<p class="off">No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
-        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div></div>' +
-        block(all[0]) + block(all[1]) + '</div><div class="half">' + block(all[2]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section></div></div></div>';
+      const t = today(), w = Feeds.now(), real = key(new Date());
+      // Every list works the same way: a name, a plus, and rows you check off. An empty one keeps a single quiet line.
+      const lists = ['todo', 'reminder', 'shop'].map((k) => ({ k, l: k === 'shop' ? shop() : coming(k) }));
+      lists.forEach((x) => { x.l = x.l.map((i) => Object.assign({}, i, { tick: true })); x.n = x.l.length; });
+      while (lists.reduce((s, x) => s + Math.max(1, x.n), 0) > 8) { const b = lists.slice().sort((x, y) => y.n - x.n)[0]; b.n--; }
+      const top = (k, more) => '<div class="hd">' + go(PAGE[k], NAME[k] + ' <i>&rsaquo;</i>', 'ttl') + (more > 0 ? go(PAGE[k], more + ' more', 'g left') : '') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + (k === 'shop' ? 'to shopping' : ONE[k]) + '"') + '</div>';
+      const list = (x) => '<section>' + top(x.k, x.l.length - x.n) + (x.l.slice(0, x.n).map((i) => item(i)).join('') || '<p class="none">' + (x.k === 'shop' ? 'Nothing to buy' : 'Nothing this week') + '</p>') + '</section>';
+      const ev = coming('event'), fit = 4;
+      const row = (i) => { const e = Store.get(i.id), k = e.data.date, d = k === t ? 'Today' : k === add(t, 1) ? 'Tomorrow' : DAY[date(k).getDay()].slice(0, 3) + ' ' + date(k).getDate(); return btn('edit', '<em>' + d + '</em><span>' + esc(i.text) + '</span><em class="r">' + (time(e.data.time) || '') + '</em>', 'ev', ' data-id="' + esc(i.id) + '"'); };
+      const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span><b>' + l + '</b>' + (d ? '<span class="hl">' + deg(d.hi) + '<span class="g">' + deg(d.lo) + '</span></span><span class="g">' + esc(d.wet || 'Dry') + '</span>' : '<span class="hl g">–</span>') + '</span>'; };
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button><button class="love mic" hidden></button>' + skip('mic') +
+        '<div class="side"><div class="card time"><div><h1 class="clock" data-clock>' + clock() + '</h1><p class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</p>' + (offline() ? '<p class="off g">No internet. Lists still work.</p>' : '') + '</div>' + go('settings', GEAR, 'ic') + mic().replace('class="mic"', 'class="ic talk"') + '</div>' +
+        '<button class="card sun" data-act="go" data-to="weather" aria-label="Weather"><span class="temp"><span class="clock">' + (w ? deg(w.temp) : '') + '</span><span class="g">' + (w ? esc(w.word) : 'No forecast') + '</span></span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</button>' +
+        '<div class="card">' + lists.map(list).join('') + '</div>' +
+        '<div class="card"><section><div class="hd"><button class="ttl" data-act="go" data-to="events">Calendar <i>&rsaquo;</i></button></div>' + weeksGrid() + '</section><section>' + top('event', ev.length - fit) + (ev.slice(0, fit).map(row).join('') || '<p class="none">Nothing this week</p>') + '</section></div></div></div>';
     },
     shopping(q) {
       const l = shop().map((i) => Object.assign(i, { tick: true }));
@@ -243,7 +259,7 @@
       const w = Feeds.now();
       if (!w) return page(head('Weather') + '<p class="none">No forecast right now</p><span></span>');
       const hs = [0, 2, 4, 6, 8, 10, 12].map((i) => w.hours[i]).filter(Boolean);
-      return page(head('Weather') + '<div><p class="big">' + w.temp + '</p><p style="margin-top:36px">' + esc(w.word) + ', feels like ' + w.feels + '<br><span class="g">' + esc(w.more || w.next || 'Nothing on the way') + '</span></p></div><div class="seven">' + hs.map((h, i) => '<span class="g">' + (i ? h.h % 12 || 12 : 'Now') + '</span>').join('') + hs.map((h) => '<span>' + h.temp + '°</span>').join('') + '</div><div class="three">' +
+      return page(head('Weather') + '<div><p class="big">' + deg(w.temp) + '</p><p style="margin-top:36px">' + esc(w.word) + ', feels like ' + w.feels + '<br><span class="g">' + esc(w.more || w.next || 'Nothing on the way') + '</span></p></div><div class="seven">' + hs.map((h, i) => '<span class="g">' + (i ? h.h % 12 || 12 : 'Now') + '</span>').join('') + hs.map((h) => '<span>' + h.temp + '°</span>').join('') + '</div><div class="three">' +
         w.days.filter((d) => d.date > today()).slice(0, 4).map((d) => '<span>' + DAY[date(d.date).getDay()] + '</span><span class="g">' + Feeds.words(d.code) + '</span><span>' + d.hi + '° ' + d.lo + '°</span>').join('') + '</div>');
     },
     pictures() {
@@ -404,7 +420,7 @@
       }
     },
     // Shown while a picture is on its way.
-    loading: { can: () => false, make: async () => ({ pane: '<canvas class="pat" width="1968" height="1240"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => ascii(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
+    loading: { can: () => false, make: async () => ({ pane: '<canvas class="pat" width="2048" height="1104"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => ascii(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
     note: {
       can: () => Store.all('note').length > 0,
       async make() {
@@ -550,7 +566,7 @@
     home() {
       const t = today(), d = date(t), w = Feeds.now(), l = shop().filter((i) => !i.on);
       const block = (k, tab, rows, none) => '<section><div class="bar">' + btn('tab', NAME[k] + ' <i>&rsaquo;</i>', 'ttl', ' data-k="' + tab + '"') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + ONE[k] + '"') + '</div>' + (rows.slice(0, 6).map((i) => item(i)).join('') || '<p class="none">' + none + '</p>') + (rows.length > 6 ? btn('tab', (rows.length - 6) + ' more', 'g more', ' data-k="' + tab + '"') : '') + '</section>';
-      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g">' + w.temp + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'Hearts <i>&rsaquo;</i>', 'ttl', ' data-k="hearts"') + '</div><p class="g">' + ((n) => n ? n + (n === 1 ? ' picture' : ' pictures') : 'None yet')(hearts().length) + '</p></section>' + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
+      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g" style="padding-right:8px">' + deg(w.temp) + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'Hearts <i>&rsaquo;</i>', 'ttl', ' data-k="hearts"') + '</div><p class="g">' + ((n) => n ? n + (n === 1 ? ' picture' : ' pictures') : 'None yet')(hearts().length) + '</p></section>' + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
     },
     shopping() { return phoneTop('Shopping') + '<main>' + (shop().map((i) => item(Object.assign(i, { tick: true }), true)).join('') || '<p class="none">Nothing to buy</p>') + form('shop', 'Add to shopping', 'Oat milk', '') + '</main>'; },
     hearts() {

@@ -180,7 +180,7 @@
       return best;
     } catch (x) { return 0.5; }
   }
-  const SPOT = [1824, 2020], TOP = [1968, 1240], STRETCH = 1.3;
+  const SPOT = [1824, 2020], TOP = [2048, 1104], STRETCH = 1.3;
   // Nothing smaller than this on its short side, in pixels. Set in config.js.
   const LEAST = C.smallest || 1000, small = (i) => !!(i && i.width && i.height && Math.min(i.width, i.height) < LEAST);
   function draw(i, w, h, sx, sy, sw, sh) {
