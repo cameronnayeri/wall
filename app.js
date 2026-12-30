@@ -31,14 +31,14 @@
   const xo = (k) => '<span class="xo" aria-label="' + mark(k) + ' day">' + mark(k) + '</span>';
 
   // ---- settings
-  const DEF = { off: {}, every: 10, morning: 7.5, day: 11, evening: 18, night: 3 };
+  const DEF = { look: 'sky', off: {}, every: 10, morning: 7.5, day: 11, evening: 18, night: 3 };
   const conf = () => {
     const d = Object.assign({}, (Store.get('settings') || { data: {} }).data);
     // Times saved before the hours changed (no more black, dim from 3 to 7:30) no longer count.
     if (d.v !== 2) { delete d.morning; delete d.night; }
     return Object.assign({}, DEF, d);
   };
-  const SHOW = [['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['pattern', 'Moving patterns'], ['note', 'Notes'], ['count', 'Counts']];
+  const SHOW = [['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['note', 'Notes'], ['count', 'Counts']];
   const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60)) + (h < 12 ? ' am' : ' pm');
   function part() {
     const c = conf(), d = new Date(), h = d.getHours() + d.getMinutes() / 60, span = (a) => (h - a + 24) % 24;
@@ -205,14 +205,14 @@
       const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, '');
       // Three lists share the room there is. The longest gives way first.
       const all = ['todo', 'reminder', 'event'].map((k) => ({ k, l: coming(k) })), high = (x) => (x.l.length ? x.n * 42 + (x.n < x.l.length ? 34 : 0) : 38);
-      let room = 405 + (6 - (grid.split('<button').length - 1) / 7) * 44 - (off ? 90 : 0);
+      let room = (conf().look === 'black' ? 405 : 358) + (6 - (grid.split('<button').length - 1) / 7) * 44 - (off ? 90 : 0);
       all.forEach((x) => { x.n = x.l.length; });
       while (all.reduce((s, x) => s + high(x), 0) > room) { const b = all.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; }
       const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + go('settings', GEAR, 'mic gear') + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div>' + (conf().look === 'black' ? '</div>' : '') +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
-        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' +
+        '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' + (conf().look === 'black' ? '' : '</div>') +
         block(all[0]) + block(all[1]) + '<section><div class="bar">' + go('shopping', 'Shopping <i>&rsaquo;</i>', 'ttl') + '<span class="buy g">' + (esc(shop().filter((i) => !i.on).map((i) => i.text).join(', ')) || 'Nothing to buy') + '</span>' + btn('add', '+', 'add', ' data-k="shop" aria-label="Add to shopping"') + '</div></section>' + block(all[2]) + '</div></div>';
     },
     shopping(q) {
@@ -257,8 +257,8 @@
     settings() {
       const c = conf(), s = Store.status(), st = !s.cloud ? 'Only on this device' : !s.signedIn ? 'Signed out' : s.failing ? 'No connection' : s.waiting ? 'Saving' : 'Up to date';
       const time = (n, l) => '<div class="step"><span class="g">' + (n === 'morning' ? 'Brightness' : '') + '</span><span>' + l + ' <span class="g">&nbsp;' + hour(c[n]) + '</span></span>' + btn('hour', '−', '', ' data-k="' + n + '" data-n="-0.5" aria-label="Earlier"') + btn('hour', '+', '', ' data-k="' + n + '" data-n="0.5" aria-label="Later"') + '</div>';
-      return page(head('Settings', go('counts', 'Counts', 'g') + btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
-        time('morning', 'Morning, soft') + time('day', 'Day, full') + time('evening', 'Evening, dim') + time('night', 'Night, very dim') + '</div>' + rows([['Saved', st], ['Are.na', Feeds.state('arena')]]));
+      return page(head('Settings', go('counts', 'Counts', 'g') + btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Background</span>' + btn('look', c.look === 'black' ? 'Black' : 'Sky', 'lk') + (c.look === 'black' ? '<span></span>' : btn('play', 'Play the day', 'play')) + '</div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
+        time('morning', 'Morning, soft') + (c.look === 'black' ? time('day', 'Day, full') + time('evening', 'Evening, dim') : '') + time('night', 'Night, very dim') + '</div>' + rows([['Saved', st], ['Are.na', Feeds.state('arena')]]));
     }
   };
 
@@ -278,16 +278,44 @@
   function back() { const h = W.hist.pop(); W.page = h ? h[0] : 'home'; W.q = h ? h[1] : {}; slide('m-back'); draw(); }
   function photos(el) { el.querySelectorAll('img[data-photo]').forEach((i) => Store.photoUrl(i.dataset.photo).then((u) => { i.src = u; }, () => {})); }
   // The picture column on Home. It is kept between redraws so nothing flickers.
-  let pane = null, gotPicture = false;
+  let pane = null;
   const clear = (el) => { el.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; }); el.remove(); };
   function setPane(s) {
     const was = pane, box = main.querySelector('.home .pic');
-    pane = document.createElement('div'); pane.className = 'pane';
+    pane = document.createElement('div'); pane.className = 'pane' + (s.pane && s.pane.indexOf('class="pat"') > 0 ? ' box' : '');
     if (s.strip) pane.appendChild(s.strip); else pane.innerHTML = s.pane || '';
     if (box) { pane.style.opacity = 0; box.appendChild(pane); pane.offsetWidth; pane.style.opacity = 1; }
     if (was) setTimeout(() => clear(was), 1600);
-    const c = pane.querySelector('.pat'); if (c) pattern(c, () => W.page === 'home' && !saver.classList.contains('on'));
+    const c = pane.querySelector('.pat'); if (c) ascii(c, () => W.page === 'home' && !saver.classList.contains('on'));
   }
+  // ---- the sky behind everything. Text is always white and sits on boxes of see-through black.
+  let sky = null, painted = 0, playing = 0;
+  function paintSky(force) {
+    const on = conf().look !== 'black' && running, html = document.documentElement;
+    html.classList.toggle('sky', on);
+    if (!on) return;
+    if (!sky) { sky = document.createElement('canvas'); sky.id = 'sky'; sky.setAttribute('aria-hidden', 'true'); }
+    const home = isPhone ? document.body : root.querySelector('#stage');
+    if (home && sky.parentNode !== home) { home.insertBefore(sky, home.firstChild); force = true; }
+    if (force || Date.now() - painted > 60000) { painted = Date.now(); html.style.setProperty('--box', 'rgba(0,0,0,' + Sky.paint(sky, playing).toFixed(2) + ')'); }
+  }
+  // Runs through a whole day in about half a minute, to see it.
+  function playDay() {
+    if (playing) return;
+    const from = Date.now(); playing = 1;
+    if (isPhone) { P.tab = 'home'; phone(); } else to('home');
+    const step = () => {
+      const m = 300 + (Date.now() - from) / 30000 * 1140;
+      touched = Date.now();
+      if (m >= 1440 || conf().look === 'black') { playing = 0; Sky.shift(null); root.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = clock(); }); paintSky(true); if (!isPhone) light(true); return; }
+      Sky.shift(m); paintSky(true); if (!isPhone) dim.style.opacity = Sky.dim();
+      root.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = (Math.floor(m / 60) % 12 || 12) + ':' + p2(Math.floor(m % 60)); });
+      setTimeout(step, 70);
+    };
+    step();
+  }
+
+
   // Which way the next page slides in. A redraw because of new data never moves anything.
   let motion = '';
   const slide = (m) => { motion = m; };
@@ -298,6 +326,7 @@
     photos(main);
     const pic = main.querySelector('.home .pic');
     if (pic && pane) { pane.style.opacity = 1; pic.appendChild(pane); }
+    paintSky();
   }
 
   // ---- idle screens
@@ -334,7 +363,8 @@
         return { pane: '<div class="frames"><img alt="" src="' + u + '"></div>', html: '<div class="full"><img alt="" src="' + u + '"><p class="s g">' + (p.data.taken ? ago(p.data.taken) : '&nbsp;') + '</p></div>' };
       }
     },
-    pattern: { can: () => true, make: async () => ({ pane: '<canvas class="pat" width="800" height="2732"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => pattern(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
+    // Shown while a picture is on its way.
+    loading: { can: () => false, make: async () => ({ pane: '<canvas class="pat" width="800" height="2732"></canvas>', html: '<canvas class="pat" width="1824" height="2016" style="width:912px;height:1008px"></canvas>', after: (d) => ascii(d.querySelector('.pat'), () => saver.classList.contains('on')) }) },
     note: {
       can: () => Store.all('note').length > 0,
       async make() {
@@ -351,7 +381,7 @@
   async function art(kind) {
     const g = await Feeds.next(kind);
     if (!g) throw new Error('no picture');
-    gotPicture = true; showing(g.pic);
+    showing(g.pic);
     const p = g.pic, c = g.canvas;
     // Too small or too wide to crop well: the column shows it whole instead.
     let strip = g.strip;
@@ -359,22 +389,27 @@
     const f = Math.min(912 / c.width, 1010 / c.height, 0.65); c.style.width = Math.round(c.width * f) + 'px';
     return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc(['Are.na', p.channel, p.title].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip };
   }
-  function lines(c, t) {
-    const g = c.getContext('2d');
-    g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath();
-    for (let j = 0; j * 96 < c.height; j++) for (let i = 0; i * 96 < c.width; i++) {
-      const x = 48 + i * 96, y = 48 + j * 96, a = Math.sin(i * 0.31 + t) * 1.5 + Math.cos(j * 0.27 - t * 0.7) * 1.5 + Math.sin((i + j) * 0.14 + t * 0.4), dx = Math.cos(a) * 38, dy = Math.sin(a) * 38;
-      g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy);
-    }
-    g.stroke();
-  }
-  function pattern(c, seen) {
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let t = Math.random() * 100, last = 0;
-    lines(c, t);
+  // Drifting clouds typed in characters, a few frames a second like an old terminal.
+  function ascii(c, seen) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, RAMP = '      ..,:;=+x*%#', g = c.getContext('2d'), w = 25, h = 44, cols = Math.floor(c.width / w), lines = Math.floor(c.height / h), x0 = (c.width - cols * w) / 2;
+    let t = Math.floor(Math.random() * 900), last = 0;
+    const paint = () => {
+      const word = ' loading ' + '|/-\\'[t % 4] + ' ', mid = lines >> 1, from = (cols - word.length) >> 1;
+      g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.font = '41.6px ui-monospace, Menlo, monospace'; g.textBaseline = 'top';
+      for (let j = 0; j < lines; j++) {
+        let l = '';
+        for (let i = 0; i < cols; i++) {
+          const v = Math.sin(i * 0.19 + t * 0.035) + Math.sin(j * 0.23 - t * 0.05 + Math.sin(i * 0.11) * 1.6) + Math.sin((i * 0.6 + j) * 0.13 + t * 0.028) + Math.sin(Math.hypot(i - cols / 2, (j - lines / 2) * 1.7) * 0.21 - t * 0.07);
+          l += RAMP[Math.max(0, Math.min(RAMP.length - 1, Math.floor((v + 2.6) / 5.6 * RAMP.length)))];
+        }
+        if (Math.abs(j - mid) < 2) l = l.slice(0, from) + (j === mid ? word : ' '.repeat(word.length)) + l.slice(from + word.length);
+        g.fillText(l, x0, j * h);
+      }
+    };
+    paint();
     const loop = (now) => {
       if (!c.isConnected && last) return;
-      if (seen() && !document.hidden && now - last > 64) { t += Math.min(0.012, (now - last) / 5500 || 0); last = now; lines(c, t); }
+      if (seen() && !document.hidden && now - last > 125) { last = now; t++; paint(); }
       requestAnimationFrame(loop);
     };
     if (!still) requestAnimationFrame(loop);
@@ -387,12 +422,13 @@
     try {
       const off = conf().off, night = part() === 'night' || part() === 'black';
       wantPictures();
-      const kinds = SHOW.map((s) => s[0]).filter((k) => !off[k] && SAVERS[k].can() && (!night || ['arena', 'pattern'].indexOf(k) >= 0));
+      const kinds = SHOW.map((s) => s[0]).filter((k) => !off[k] && SAVERS[k].can() && (!night || k === 'arena'));
       // Drawn at random. Pictures come up most, and the other screens never twice in a row.
       const LIKELY = { arena: 10, booth: 2, memory: 2 }, bag = [];
       kinds.forEach((k) => { if (!shown || k !== shown.kind || k === 'arena') for (let i = 0; i < (LIKELY[k] || 1); i++) bag.push(k); });
+      if (!bag.length) kinds.forEach((k) => bag.push(k));
       for (let n = 0; n < 6; n++) {
-        const k = only || (n === 5 || !bag.length ? 'pattern' : bag[Math.floor(Math.random() * bag.length)]);
+        const k = only || (n === 5 || !bag.length ? 'loading' : bag[Math.floor(Math.random() * bag.length)]);
         try {
           const s = await SAVERS[k].make();
           shown = { kind: k, at: Date.now(), open: s.open, night, id: s.id };
@@ -417,22 +453,25 @@
   function wake(where) { W.saver = false; touched = Date.now(); woke = Date.now(); slept = 0; full = 0; if (where) to(where); else to('home'); light(true); }
   const black = () => !!slept || part() === 'black';
   function light(fast) {
-    const p = part(), v = W.saver ? (black() ? 1 : { morning: 0.2, day: 0, evening: 0.4, night: 0.82 }[p]) : { morning: 0.1, day: 0, evening: 0.4, night: 0.62, black: 0.72 }[p];
+    if (playing) return;
+    const p = part(), v = W.saver ? (black() ? 1 : { morning: 0.2, day: 0, evening: 0.4, night: 0.82 }[p]) : { morning: 0.1, day: 0, evening: 0.4, night: 0.62, black: 0.72 }[p], sun = conf().look !== 'black' && p !== 'night' && !black();
     // At rest the wall stays on Home. The big idle screen is for the night, or for a tap on the picture.
     saver.classList.toggle('on', W.saver && (!!full || p === 'night' || black()));
     const large = W.saver && !!full && p !== 'night' && !black(); saver.classList.toggle('large', large); root.querySelector('#big').classList.toggle('on', large);
-    dim.classList.toggle('fast', !!fast); dim.style.opacity = v;
+    dim.classList.toggle('fast', !!fast); dim.style.opacity = sun ? Math.max(0, Sky.dim() - (W.saver ? 0 : 0.1)) : v;
   }
   let lastMin = '', lastDay = '', code = null;
   async function newer() {
     // When a new version is online, load it, but only while nobody is using the wall.
     try {
-      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'voice.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
+      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'voice.js', 'sky.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
       if (code !== null && t !== code) { if (!Voice.busy() && (isPhone ? document.hidden : W.saver)) location.reload(); return; }
       code = t;
     } catch (e) {}
   }
   function beatMinute() {
+    if (playing) return;
+    paintSky();
     const c = clock();
     if (c !== lastMin) {
       lastMin = c;
@@ -480,7 +519,7 @@
       return phoneTop('More') + '<main><h2 style="margin-top:0">Notes on the wall</h2>' + n.map((i) => item({ id: i.id, text: i.data.text }, true)).join('') + form('note', 'Leave a note', 'There is soup in the fridge', '') +
         '<h2>Photos on the wall</h2>' + btn('pickphoto', 'Add memories', 'go', ' data-k="memory"') + btn('pickphoto', 'Add a photo booth strip', 'go', ' data-k="booth"') + '<p class="msg">For a strip, pick one photo of the whole strip, or its four frames in order.</p>' + msg + '<div class="shots" style="margin-top:16px">' + ph.map((p) => btn('photo', '<img alt="" data-photo="' + p.id + '">', '', ' data-id="' + p.id + '" aria-label="Remove this photo"')).join('') + '</div>' +
         '<h2>Are.na</h2><p class="msg">' + (Feeds.board ? 'Channels that share images with your board, most shared first. The wall looks for new ones every few days.' : 'Channels the wall shows pictures from.') + '</p>' + c.map((i) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.title) + '</span>' + (i.shares ? '<span class="g">' + i.shares + '</span>' : '') + btn('unchannel', 'Remove', 'x', ' data-id="' + esc(i.slug) + '"') + '</div>').join('') + form('arena', 'Add a channel by its link', 'are.na/name/channel', '') +
-        '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
+        '<h2>Background</h2>' + btn('look', conf().look === 'black' ? 'Black' : 'Sky', 'go') + (conf().look === 'black' ? '' : btn('play', 'Play the day', 'go')) + '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
     }
   };
   // Adding or changing one thing on a phone.
@@ -503,12 +542,13 @@
     waiting = false;
     const m = root.querySelector('main'), y = m && m.dataset.tab === P.tab ? m.scrollTop : 0, keepText = {};
     root.querySelectorAll('form').forEach((f) => { keepText[f.dataset.kind] = [].map.call(f.elements, (e) => e.value); });
-    root.innerHTML = '<div class="phone ' + motion + '">' + PHONE[P.tab]() + mic() + '</div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
+    root.innerHTML = '<div class="phone ' + (P.tab === 'home' ? 'first ' : '') + motion + '">' + PHONE[P.tab]() + mic() + '</div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
     motion = '';
     const n = root.querySelector('main'); n.dataset.tab = P.tab; n.scrollTop = y;
     root.querySelectorAll('form').forEach((f) => (keepText[f.dataset.kind] || []).forEach((v, i) => { const e = f.elements[i]; if (e && e.tagName !== 'BUTTON' && v) e.value = v; }));
     photos(root);
     root.querySelector('#file').addEventListener('change', addPhotos);
+    paintSky();
   }
   let photoKind = 'memory';
   async function addPhotos(e) {
@@ -561,6 +601,8 @@
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
     hour(d) { const c = conf(), o = { v: 2, morning: c.morning, night: c.night }; o[d.k] = (c[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },
+    look() { Store.put('settings', { look: conf().look === 'black' ? 'sky' : 'black' }, 'settings'); paintSky(true); if (isPhone) phone(); else { draw(); light(true); } },
+    play: () => playDay(),
     sleep() { slept = Date.now(); rest(); light(true); },
     kind(d) { W.q.kind = d.k; draw(); },
     key(d) { const q = W.q; if (q.text.length < 80 && !(d.k === ' ' && (!q.text || / $/.test(q.text)))) q.text += q.text ? d.k : d.k.toUpperCase(); if (d.k === ' ') q.num = false; draw(); },
@@ -670,6 +712,7 @@
   function start() {
     if (Store.cloud() && !Store.signedIn()) {
       running = false;
+      paintSky();
       root.innerHTML = '<div class="phone sign"><form data-kind="sign"><h1>Wall</h1><label for="em">Email</label><input id="em" name="email" type="email" autocomplete="username" autocapitalize="off" required><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required><button class="go">Sign in</button><p class="msg" role="status"></p></form></div>';
       return;
     }
@@ -693,7 +736,7 @@
     if (n && W.saver && !black() && part() !== 'night' && !conf().off.note) change('note');
     if (Feeds.channels().length !== hadChannels) { hadChannels = Feeds.channels().length; if (hadChannels) Feeds.prepare('arena'); }
   });
-  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'pattern' && !gotPicture) change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
+  window.App = { pictureReady(k) { if (running && !isPhone && W.saver && !black() && shown && shown.kind === 'loading') change(k); }, refresh() { if (running && !isPhone) { if (W.page === 'home' || W.page === 'weather') draw(); saver.querySelectorAll('[data-temp]').forEach((e) => { e.textContent = temp(); }); } }, mark, swap, part };
   addEventListener('resize', fit);
   start(); Feeds.weather(); Store.sync();
   setInterval(() => { if (running) isPhone ? beatMinute() : tickWall(); }, 1000);

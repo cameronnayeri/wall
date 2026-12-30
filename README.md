@@ -51,6 +51,7 @@ It can add, change, delete, check off and show things. When `index.ts` changes h
 - **x and o:** they take turns day by day. Swap flips today and every day after, and leaves the past alone. Swapping twice in a day undoes it.
 - **Staying awake:** Supabase pauses free projects that go quiet. The iPad writes to the database once a day, and so does GitHub (`.github/workflows/keep-awake.yml`), so either one is enough.
 - **The day turns over at 4 am,** so checking something off at 1 am still counts for that evening.
+- **Background:** a sky that follows the real sunrise and sunset, different every day. Settings switches it to plain black, or plays a whole day in half a minute. The colors are in `sky.js`.
 - **Offline:** everything still works on the device and is sent when the internet is back.
 - **Weather** is for Cambridge. Change `lat` and `lon` in `config.js`.
 
