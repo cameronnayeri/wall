@@ -62,9 +62,9 @@ input{user-select:text;-webkit-user-select:text}
 .home{position:absolute;inset:0;display:flex}
 .home .pic{position:absolute;left:20px;top:20px;width:984px;height:620px;overflow:hidden;background:#000}
 .pane{position:absolute;inset:0;background:#000;transition:opacity 1.4s}
-.pane canvas{width:100%;height:100%;object-fit:cover;display:block}.pane .whole{object-fit:contain}
+.pane canvas{width:100%;height:100%;object-fit:cover;display:block}
 .frames{height:100%;display:flex;justify-content:center;gap:8px}
-.frames img{flex:0 1 auto;min-width:0;height:100%;max-width:100%;object-fit:contain;display:block}
+.frames img{flex:1;min-width:0;height:100%;object-fit:cover;display:block}
 .say{height:100%;padding:52px 0 0 56px;overflow:hidden}
 .say p{font-size:64px;line-height:68px;letter-spacing:-2px;overflow-wrap:anywhere}
 .say .long{font-size:40px;line-height:48px;letter-spacing:-1px}

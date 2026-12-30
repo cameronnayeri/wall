@@ -102,7 +102,7 @@
   }
   // Looks at small copies to find a dark one, without loading the big files.
   async function darkOne(list, c, seen) {
-    const known = ls.get('arena.light', {}), l = list.filter((b) => !known[b.id]).sort(() => Math.random() - 0.5).slice(0, 16), hits = [];
+    const known = ls.get('arena.light', {}), l = list.filter((b) => !known[b.id]).map((b) => [Math.random() * (b.image.width && b.image.height ? shows(b.image.width, b.image.height) : 0.5), b]).sort((x, y) => y[0] - x[0]).map((x) => x[1]).slice(0, 16), hits = [];
     for (let n = 0; n < l.length && !hits.length; n += 4) await Promise.all(l.slice(n, n + 4).map(async (b) => {
       const s = b.image.small, u = (s && (s.src || s.src_2x)) || arenaImage(b).small; let o = '';
       try {
@@ -143,7 +143,10 @@
     const all = ok.filter((b) => soft(b) <= 2 && !gif(b));
     ok = [STRETCH, 2].map((m) => ok.filter((b) => soft(b) <= m)).find((l) => l.length) || ok;
     if (night()) return darkOne(all, c, seen);
-    const b = pick(ok); seen.push(b.id); ls.set('arena.seen', seen.slice(-3000));
+    // Shapes that suit the space come up much more often than ones that lose most of themselves.
+    const fit = ok.map((b) => { const i = b.image, v = i.width && i.height ? shows(i.width, i.height) : 0.5; return v < 0.35 ? 0.01 : v * v * v; }); let r = Math.random() * fit.reduce((x, y) => x + y, 0), n0 = 0;
+    while (n0 < ok.length - 1 && (r -= fit[n0]) > 0) n0++;
+    const b = ok[n0]; seen.push(b.id); ls.set('arena.seen', seen.slice(-3000));
     return made(b, c);
   }
   const gif = (b) => /gif/i.test(b.image.content_type || '') || /\.gif$/i.test(b.image.filename || '') || /\.gif([?#]|$)/i.test(arenaImage(b).src);
@@ -163,9 +166,20 @@
     });
   }
   // Screen pixels each spot needs: the whole picture on the idle screen, and the top of Home.
-  // There it fills the space when at least four fifths of it would show. Otherwise it is shown whole, on its own colors.
-  const fills = (w, h) => { const r = w / h / (TOP[0] / TOP[1]); return Math.min(r, 1 / r) >= 0.78; };
-  const scale = (w, h) => Math[fills(w, h) ? 'max' : 'min'](TOP[0] / w, TOP[1] / h);
+  // There it always fills the space. How much of it shows, from 0 to 1, decides how often its shape gets picked.
+  const shows = (w, h) => { const r = w / h / (TOP[0] / TOP[1]); return Math.min(r, 1 / r); };
+  const scale = (w, h) => Math.max(TOP[0] / w, TOP[1] / h);
+  // Where to cut: the stretch with the most going on, leaning toward the middle. From 0, the start, to 1, the end.
+  function aim(i, w, h, part) {
+    try {
+      const tall = w / h < TOP[0] / TOP[1], n = 60, m = 40, c = draw(i, tall ? m : n, tall ? n : m, 0, 0, w, h), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, e = [];
+      const at = (a, b) => { const k = (tall ? a * m + b : b * n + a) * 4; return [d[k], d[k + 1], d[k + 2]]; }, gap = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]);
+      for (let a = 0; a < n; a++) { let t = 0; for (let b = 0; b < m; b++) { const p = at(a, b); if (a) t += Math.min(160, gap(p, at(a - 1, b))); if (b) t += Math.min(160, gap(p, at(a, b - 1))); } e.push(t); }
+      const size = Math.round(n * part), all = e.reduce((x, y) => x + y, 1); let best = 0.5, most = -1;
+      for (let a = 0; a + size <= n; a++) { const o = n > size ? a / (n - size) : 0.5, v = e.slice(a, a + size).reduce((x, y) => x + y, 0) / all - 0.25 * (o - 0.45) * (o - 0.45); if (v > most) { most = v; best = o; } }
+      return best;
+    } catch (x) { return 0.5; }
+  }
   const SPOT = [1824, 2020], TOP = [1968, 1240], STRETCH = 1.3;
   // Nothing smaller than this on its short side, in pixels. Set in config.js.
   const LEAST = C.smallest || 1000, small = (i) => !!(i && i.width && i.height && Math.min(i.width, i.height) < LEAST);
@@ -181,8 +195,7 @@
     const i = await load(p.src, 60000, true).catch(() => load(p.src, 60000)), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), s = scale(w, h);
     if (Math.min(w, h) < LEAST) { i.src = ''; return null; }
     const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null, pal: null };
-    { const sw = Math.min(w, TOP[0] / s), sh = Math.min(h, TOP[1] / s); got.strip = draw(i, sw * s, sh * s, (w - sw) / 2, (h - sh) / 2, sw, sh); }
-    if (!fills(w, h)) got.strip.className = 'whole';
+    { const sw = Math.min(w, TOP[0] / s), sh = Math.min(h, TOP[1] / s), to = aim(i, w, h, Math.min(sw / w, sh / h)); got.strip = draw(i, sw * s, sh * s, (w - sw) * to, (h - sh) * to, sw, sh); }
     i.src = '';
     try { got.pal = Match.pixels(got.strip); } catch (e) {}
     p.dark = !!got.pal && Match.dark(got.pal);

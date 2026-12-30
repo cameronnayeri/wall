@@ -117,7 +117,7 @@ const C={read:0,small:0,broken:0};
 function add(j,from){(j.data||[]).forEach((b)=>{const i=b&&b.image;if(!i)return;C.read++;
  if(!(i.width&&i.height)||Math.min(i.width,i.height)<LEAST){C.small++;return}
  const src=url(i.medium)||url(i.large)||i.src,tiny=(i.small&&(i.small.src||i.small.src_2x))||src;if(!src||!/^https:/.test(src)||POOL.some((p)=>p.id===b.id))return;
- POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny,how:(()=>{const r=i.width/i.height/1.587;return Math.min(r,1/r)>=.78?'cover':'contain'})()})})}
+ POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny,how:'cover'})})}
 async function start(){
  const say=(t)=>{$('load').textContent=t};let bad='';const top=WALL.boards.map((b)=>({slug:b[0],title:b[1]}));
  for(let i=0;i<top.length;i++){say('Reading channels, '+(i+1)+' of '+top.length);
