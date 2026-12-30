@@ -180,12 +180,15 @@
     [[a, 'mic'], [b, '']].forEach((x) => { if (x[0]) x[0].outerHTML = id ? heart(id, x[1]) : '<button class="love ' + x[1] + '" hidden></button>'; });
   }
   const mic = () => Store.cloud() ? btn('speak', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>', 'mic', ' aria-label="Speak"') : '';
+  // Marks a day with a big storm on the way. Neighboring days join into one line.
+  const storm = (k) => { const w = Feeds.now(), d = k >= today() && w && w.days.find((x) => x.date === k); return d && d.storm ? 'storm ' + d.storm + ' ' : ''; };
+  const stormy = (k) => { const s = storm(k); return s ? ' aria-label="' + date(k).getDate() + ', heavy ' + (s.indexOf('snow') > 0 ? 'snow' : 'rain') + ' expected"' : ''; };
   function monthGrid(first, sel, kind) {
     const d = date(first), lead = (d.getDay() + 6) % 7, m = first.slice(0, 7), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), n = Math.ceil((lead + days) / 7) * 7;
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
     for (let i = 0; i < n; i++) {
       const k = add(first, i - lead);
-      h += '<button data-act="day" data-day="' + k + '" class="' + (k.slice(0, 7) !== m ? 'out ' : '') + (things(kind || 'event', k).some((x) => !x.on) ? 'has ' : '') + (k === today() ? 'now ' : '') + (k === sel ? 'sel' : '') + '"><b>' + date(k).getDate() + '</b>' + xo(k) + '<u></u></button>';
+      h += '<button data-act="day" data-day="' + k + '"' + stormy(k) + ' class="' + storm(k) + (k.slice(0, 7) !== m ? 'out ' : '') + (things(kind || 'event', k).some((x) => !x.on) ? 'has ' : '') + (k === today() ? 'now ' : '') + (k === sel ? 'sel' : '') + '"><b>' + date(k).getDate() + '</b>' + xo(k) + '<u></u></button>';
     }
     return '<div class="month">' + h + '</div>';
   }
@@ -196,7 +199,7 @@
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
     for (let i = 0; i < 35; i++) {
       const k = add(from, i), n = date(k).getDate();
-      h += '<button data-act="day" data-day="' + k + '" class="' + (k < t ? 'out ' : '') + (k >= t && things('event', k).length ? 'has ' : '') + (k === t ? 'now' : '') + '"><b>' + n + '</b>' + xo(k) + '<u></u></button>';
+      h += '<button data-act="day" data-day="' + k + '"' + stormy(k) + ' class="' + storm(k) + (k < t ? 'out ' : '') + (k >= t && things('event', k).length ? 'has ' : '') + (k === t ? 'now' : '') + '"><b>' + n + '</b>' + xo(k) + '<u></u></button>';
     }
     return '<div class="month">' + h + '</div>';
   }

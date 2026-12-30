@@ -9,6 +9,11 @@
   // ---- weather
   const words = (c) => c === 0 ? 'Clear' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
   const wet = (c) => (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Snow' : c >= 95 ? 'Storms' : c >= 51 ? 'Rain' : '';
+  // A big storm: 4 inches of snow or 1 inch of rain in a day, and more likely than not.
+  function storm(d, i) {
+    const at = (k) => (d[k] && d[k][i]) || 0;
+    return at('precipitation_probability_max') < 50 ? '' : at('snowfall_sum') >= 4 ? 'snow' : at('precipitation_sum') >= 1 ? 'rain' : '';
+  }
   // The chance, how much, and of what: "70%, 0.3 in rain" or "80%, 2 in snow". Nothing expected is "Dry".
   function fall(d, i) {
     const at = (k) => (d[k] && d[k][i]) || 0, snow = at('snowfall_sum'), rain = at('precipitation_sum'), n = (v) => (v < 1 ? v.toFixed(1) : String(Math.round(v))) + ' in ', p = at('precipitation_probability_max') + '%';
@@ -20,12 +25,12 @@
     const old = ls.get('weather', null);
     if (old && old.days[0] && old.days[0].wet && Date.now() - old.at < 20 * 60000) return;
     try {
-      const j = await json('https://api.open-meteo.com/v1/forecast?latitude=' + C.lat + '&longitude=' + C.lon + '&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,snowfall&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=6');
+      const j = await json('https://api.open-meteo.com/v1/forecast?latitude=' + C.lat + '&longitude=' + C.lon + '&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,snowfall&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=10');
       const r = Math.round, i0 = Math.max(0, j.hourly.time.findIndex((t) => t > j.current.time) - 1);
       const hours = j.hourly.time.slice(i0, i0 + 24).map((t, i) => ({ h: Number(t.slice(11, 13)), temp: r(j.hourly.temperature_2m[i0 + i]), code: j.hourly.weather_code[i0 + i], snow: j.hourly.snowfall[i0 + i] || 0 }));
       ls.set('weather', {
         at: Date.now(), temp: r(j.current.temperature_2m), feels: r(j.current.apparent_temperature), code: j.current.weather_code, hours,
-        days: j.daily.time.map((d, i) => ({ date: d, code: j.daily.weather_code[i], hi: r(j.daily.temperature_2m_max[i]), lo: r(j.daily.temperature_2m_min[i]), wet: fall(j.daily, i) }))
+        days: j.daily.time.map((d, i) => ({ date: d, code: j.daily.weather_code[i], hi: r(j.daily.temperature_2m_max[i]), lo: r(j.daily.temperature_2m_min[i]), wet: fall(j.daily, i), storm: storm(j.daily, i) }))
       });
       App.refresh();
     } catch (e) {}
