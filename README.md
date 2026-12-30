@@ -41,6 +41,9 @@ The microphone button records a few seconds, Groq turns it into words, and Claud
 2. In Supabase: Edge Functions > Secrets. Add `GROQ_API_KEY` and `ANTHROPIC_API_KEY`. Never put these in this repo.
 3. Edge Functions > Deploy a new function > Via Editor. Name it exactly `voice`, replace everything in the editor with `supabase/functions/voice/index.ts`, and deploy.
 4. Open the function's settings and turn off Verify JWT. The function checks your login itself.
+5. If other people have logins in the same Supabase project, add a third secret, `WALL_EMAIL`, with the wall's sign-in email. Then no other login can use voice.
+
+It can add, change, delete, check off and show things. When `index.ts` changes here, paste it into Supabase again.
 
 ## How it behaves
 

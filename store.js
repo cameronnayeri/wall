@@ -18,20 +18,27 @@
   const base = () => C.url.replace(/\/+$/, '');
   const tell = () => listeners.forEach((f) => f());
   const save = () => { ls.set('items', items); ls.set('outbox', outbox); };
-  const now = () => (stamp = Math.max(Date.now(), stamp + 1));
+  // Always later than the copy it replaces, even if another device's clock runs ahead.
+  const now = (k) => (stamp = Math.max(Date.now(), stamp + 1, items[k] ? items[k].edited_at + 1 : 0));
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   function put(kind, data, key) {
     const k = key || id(), old = items[k];
-    items[k] = { id: k, kind, data: Object.assign({}, old && !old.deleted ? old.data : {}, data), deleted: false, edited_at: now() };
+    items[k] = { id: k, kind, data: Object.assign({}, old && !old.deleted ? old.data : {}, data), deleted: false, edited_at: now(k) };
     if (outbox.indexOf(k) < 0) outbox.push(k);
     save(); tell(); sync();
     return k;
   }
   function remove(k) {
     if (!items[k] || items[k].deleted) return;
-    items[k] = { id: k, kind: items[k].kind, data: {}, deleted: true, edited_at: now() };
+    items[k] = { id: k, kind: items[k].kind, data: {}, deleted: true, edited_at: now(k) };
     if (outbox.indexOf(k) < 0) outbox.push(k);
+    save(); tell(); sync();
+  }
+  // Puts something back exactly as it was.
+  function restore(i) {
+    items[i.id] = { id: i.id, kind: i.kind, data: JSON.parse(JSON.stringify(i.data)), deleted: false, edited_at: now(i.id) };
+    if (outbox.indexOf(i.id) < 0) outbox.push(i.id);
     save(); tell(); sync();
   }
   const get = (k) => (items[k] && !items[k].deleted ? items[k] : null);
@@ -204,7 +211,7 @@
   }
 
   window.Store = {
-    ls, put, remove, get, all, sync, signIn, signOut, photoUrl, addPhoto, voice, id,
+    ls, put, remove, restore, get, all, sync, signIn, signOut, photoUrl, addPhoto, voice, id,
     onChange: (f) => listeners.push(f),
     cloud, signedIn: () => !!session,
     status: () => ({ cloud: cloud(), signedIn: !!session, failing, lastOk, waiting: outbox.length, beat: ls.get('beat', '') })

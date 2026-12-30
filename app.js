@@ -51,8 +51,8 @@
   const step = (k, e) => e === 'day' ? add(k, 1) : e === 'week' ? add(k, 7) : e === '2weeks' ? add(k, 14) : e === 'month' ? months(k, 1) : e === '3months' ? months(k, 3) : e === 'year' ? months(k, 12) : null;
   function todays() {
     const t = today(), out = [];
-    Store.all('todo').forEach((i) => { if (i.data.done ? i.data.done === t : i.data.date && i.data.date <= t) out.push({ id: i.id, text: i.data.text, on: !!i.data.done, at: i.data.made || 0 }); });
-    Store.all('reminder').forEach((i) => { if (i.data.last === t || (i.data.next && i.data.next <= t)) out.push({ id: i.id, text: i.data.text, on: i.data.last === t, at: 0 }); });
+    Store.all('todo').forEach((i) => { if (i.data.done ? i.data.done === t : i.data.date && i.data.date <= t) out.push({ id: i.id, text: i.data.text, on: !!i.data.done, at: i.data.made || 0, kind: 'todo' }); });
+    Store.all('reminder').forEach((i) => { if (i.data.last === t || (i.data.next && i.data.next <= t)) out.push({ id: i.id, text: i.data.text, on: i.data.last === t, at: 0, kind: 'reminder' }); });
     return out.sort((a, b) => a.on - b.on || a.at - b.at || a.text.localeCompare(b.text));
   }
   function tick(id) {
@@ -77,6 +77,22 @@
     Store.all('event').forEach((i) => { if (i.data.date < add(t, -400)) Store.remove(i.id); });
   }
   const events = (from, to) => Store.all('event').filter((i) => i.data.date >= from && i.data.date <= to).sort((a, b) => (a.data.date + (a.data.time || '')).localeCompare(b.data.date + (b.data.time || '')));
+  // Does a reminder fall on this day?
+  function falls(r, k) {
+    let n = r.data.next;
+    for (let i = 0; n && n < k && i < 800; i++) n = step(n, r.data.every);
+    return n === k;
+  }
+  const often = (r) => (r.data.every && r.data.every !== 'once' ? EVERY.find((e) => e[0] === r.data.every)[1] : '');
+  // Everything of one kind on one day.
+  function things(kind, k) {
+    const t = today();
+    if (kind === 'event') return events(k, k).map((e) => ({ id: e.id, text: e.data.text, when: time(e.data.time) || 'All day', dim: k < t || (k === t && e.data.time && e.data.time < clock24()) }));
+    if (k === t) return todays().filter((i) => i.kind === kind).map((i) => ({ id: i.id, text: i.text, on: i.on, tick: true, when: kind === 'reminder' && Store.get(i.id) ? often(Store.get(i.id)) : '' }));
+    if (k < t) return Store.all('log').filter((l) => l.data.date === k).filter((l) => { const of = Store.get(l.id.slice(4, -11)); return ((of && of.kind) || 'todo') === kind; }).map((l) => ({ text: l.data.text, on: true, past: true }));
+    if (kind === 'reminder') return Store.all('reminder').filter((r) => falls(r, k)).map((r) => ({ id: r.id, text: r.data.text, when: often(r) }));
+    return Store.all('todo').filter((i) => i.data.date === k && !i.data.done).sort((a, b) => (a.data.made || 0) - (b.data.made || 0)).map((i) => ({ id: i.id, text: i.data.text, tick: true }));
+  }
   function on(k) {
     const list = events(k, k).map((e) => ({ id: e.id, text: e.data.text, time: time(e.data.time) }));
     Store.all('reminder').forEach((r) => { if (r.data.next === k && r.data.every !== 'day') list.push({ text: r.data.text, time: '' }); });
@@ -108,7 +124,34 @@
   // ---- shared bits of page
   const btn = (act, label, cls, extra) => '<button data-act="' + act + '"' + (cls ? ' class="' + cls + '"' : '') + (extra || '') + '>' + label + '</button>';
   const go = (page, label, cls) => btn('go', label, cls, ' data-to="' + page + '"');
-  const row = (i) => '<button class="t' + (i.on ? ' on' : '') + '" data-act="tick" data-id="' + esc(i.id) + '" aria-pressed="' + !!i.on + '"><i></i><span>' + esc(i.text) + '</span></button>';
+  // One line of a list: the circle checks it off, the words open it.
+  const item = (i, edit) => '<div class="it' + (i.on ? ' done' : '') + (i.dim ? ' g' : '') + '">' + (i.tick || i.past ? '<button class="c" ' + (i.past ? 'disabled' : 'data-act="tick" data-id="' + esc(i.id) + '"') + ' aria-pressed="' + !!i.on + '" aria-label="Check off ' + esc(i.text) + '"><i></i></button>' : '') +
+    (i.id ? btn('edit', '<span>' + esc(i.text) + '</span><em>' + esc(i.when || '') + '</em>', 'w', ' data-id="' + esc(i.id) + '"') + (edit ? btn('edit', 'Edit', 'e', ' data-id="' + esc(i.id) + '" aria-hidden="true" tabindex="-1"') : '') : '<span class="w"><span>' + esc(i.text) + '</span></span>') + '</div>';
+  const NAME = { todo: 'To do', reminder: 'Reminders', event: 'Events', shop: 'Shopping' }, ONE = { todo: 'to do', reminder: 'reminder', event: 'event', shop: 'shopping', note: 'note' }, PAGE = { todo: 'todo', reminder: 'reminders', event: 'events', shop: 'shopping', note: 'home' };
+  const NONE = { todo: 'Nothing to do', reminder: 'No reminders', event: 'No events' };
+  // What is coming up on Home: today first, then the next seven days.
+  function coming(kind) {
+    const out = [], seen = {}, t = today();
+    for (let n = 0; n <= 7; n++) {
+      const k = add(t, n), day = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === 7 ? 'Next ' + DAY[date(k).getDay()].slice(0, 3) : DAY[date(k).getDay()];
+      things(kind, k).forEach((i) => {
+        if (i.dim) return;
+        if (i.id && kind === 'reminder') { if (seen[i.id]) return; seen[i.id] = 1; }
+        const tm = kind === 'event' && i.when !== 'All day' ? i.when : '';
+        out.push(Object.assign(i, { when: tm ? (n ? day.slice(0, n === 7 ? 8 : 3) + ' ' : 'Today ') + tm : day, tick: i.tick && n === 0 }));
+      });
+    }
+    return out;
+  }
+  const longDay = (k) => DAY[date(k).getDay()] + ', ' + MON[date(k).getMonth()] + ' ' + date(k).getDate();
+  // The bar for flipping through days, with the week under it.
+  function flip(kind, k) {
+    const n = near(k), first = add(k, -((date(k).getDay() + 6) % 7));
+    let h = '<div class="flip">' + btn('flip', '&lsaquo;', '', ' data-n="-1" aria-label="Day before"') + '<h2>' + (n === 'Today' || n === 'Tomorrow' ? n + ', ' + longDay(k).slice(0, isPhone ? 0 : 99) : longDay(k)).replace(/, $/, '') + ' ' + xo(k) + '</h2>' + (k === today() ? '' : btn('pick', 'Today', 'g now', ' data-day="' + today() + '"')) + btn('flip', '&rsaquo;', '', ' data-n="1" aria-label="Day after"') + '</div>';
+    if (kind !== 'event') { h += '<div class="days">'; for (let i = 0; i < 7; i++) { const d = add(first, i); h += btn('pick', '<span class="s">' + DAY[date(d).getDay()].slice(0, 3) + '</span><b>' + date(d).getDate() + '</b><u' + (things(kind, d).some((x) => !x.on) ? ' class="has"' : '') + '></u>', (d === k ? 'sel ' : '') + (d === today() ? 'now' : ''), ' data-day="' + d + '" aria-label="' + longDay(d) + '"'); } h += '</div>'; }
+    return h;
+  }
+
   const shop = () => Store.all('shop').map((i) => ({ id: i.id, text: i.data.text, on: !!i.data.done, at: i.data.made || 0 })).sort((a, b) => a.on - b.on || a.at - b.at);
   const temp = () => { const w = Feeds.now(); return w ? w.temp : ''; };
   const offline = () => { const s = Store.status(); return s.cloud && s.signedIn && s.failing && Date.now() - s.lastOk > 90000; };
@@ -118,79 +161,60 @@
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
     for (let i = 0; i < n; i++) {
       const k = add(first, i - lead);
-      h += '<button data-act="day" data-day="' + k + '" class="' + (k.slice(0, 7) !== m ? 'out ' : '') + (on(k).length ? 'has ' : '') + (k === today() ? 'now ' : '') + (k === sel ? 'sel' : '') + '"><b>' + date(k).getDate() + '</b>' + xo(k) + '</button>';
+      h += '<button data-act="day" data-day="' + k + '" class="' + (k.slice(0, 7) !== m ? 'out ' : '') + (events(k, k).length ? 'has ' : '') + (k === today() ? 'now ' : '') + (k === sel ? 'sel' : '') + '"><b>' + date(k).getDate() + '</b>' + xo(k) + '</button>';
     }
     return '<div class="month">' + h + '</div>';
   }
-  const evTime = () => { let o = '<option value="">No time</option>'; for (let i = 0; i < 48; i++) { const h = (i + 12) % 48, t = p2(Math.floor(h / 2)) + ':' + (h % 2 ? '30' : '00'); o += '<option value="' + t + '">' + time(t) + (h < 24 ? ' am' : ' pm') + '</option>'; } return o; };
 
   // ==================================================== the wall
   const W = { page: 'home', q: {}, saver: true, hist: [] };
   let main, saver, dim, touched = 0, woke = 0, slept = 0, shown = null, changing = false, full = 0;
 
-  const NAV = [['home', 'Home'], ['todo', 'To do'], ['shopping', 'Shopping'], ['week', 'Calendar'], ['weather', 'Weather'], ['pictures', 'Pictures'], ['settings', 'Settings']];
+  const NAV = [['home', 'Home'], ['todo', 'To do'], ['reminders', 'Reminders'], ['events', 'Events'], ['shopping', 'Shopping'], ['weather', 'Weather'], ['pictures', 'Pictures'], ['settings', 'Settings']];
   const nav = (cur) => '<div class="nav">' + NAV.map((n) => go(n[0], n[1], n[0] === cur ? 'on' : '')).join('') + '</div>';
   const head = (t, right) => '<div class="head"><h1>' + t + '</h1><div>' + (right || '') + '</div></div>';
   const page = (h) => '<div class="page">' + h + '</div>';
   const rows = (a) => '<div class="rows">' + a.map((r) => '<span>' + r[0] + '</span><span>' + r[1] + '</span>').join('') + '</div>';
 
+  // A list that turns its pages, since the wall never scrolls.
+  function pages(l, max, q, edit, which) {
+    which = which || 'p';
+    if (l.length <= max) return l.map((i) => item(i, edit)).join('');
+    const n = Math.ceil(l.length / max), p = (Number(q[which]) || 0) % n;
+    return l.slice(p * max, p * max + max).map((i) => item(i, edit)).join('') + btn('more', 'Page ' + (p + 1) + ' of ' + n + ', show more', 'g more', ' data-k="' + which + '"');
+  }
+  function section(kind, q) {
+    const k = q.day || today(), l = things(kind, k), past = k < today() && kind !== 'event';
+    // To-dos without a day, or every reminder, share the page with the day's own list.
+    const rest = kind === 'todo' ? Store.all('todo').filter((i) => !i.data.done && !i.data.date).map((i) => ({ id: i.id, text: i.data.text, tick: true })) :
+      kind === 'reminder' ? Store.all('reminder').filter((r) => r.data.next).sort((a, b) => a.data.next.localeCompare(b.data.next)).map((r) => ({ id: r.id, text: r.data.text, when: near(r.data.next) + (often(r) ? ', ' + often(r).toLowerCase() : '') })) : [];
+    const weeks = Math.ceil(((date((q.m || k).slice(0, 7) + '-01').getDay() + 6) % 7 + new Date(Number((q.m || k).slice(0, 4)), Number((q.m || k).slice(5, 7)), 0).getDate()) / 7), max = kind === 'event' ? (weeks > 5 ? 4 : 5) : rest.length ? 5 : 9;
+    const list = '<div class="list">' + (l.length ? pages(l, max, q, true) : '<p class="none">' + NONE[kind] + '</p>') + (past ? '' : btn('add', '+ Add ' + (kind === 'event' ? 'an event' : kind === 'reminder' ? 'a reminder' : 'something to do'), 'plus', ' data-k="' + kind + '" data-day="' + k + '"')) + '</div>';
+    const more = rest.length ? '<div class="list"><h2 class="g">' + (kind === 'todo' ? 'No day set' : 'All reminders') + '</h2>' + pages(rest, 8 - Math.max(1, Math.min(5, l.length)), q, true, 'p2') + '</div>' : '';
+    const first = (q.m || k).slice(0, 7) + '-01';
+    return page(head(kind === 'event' ? MON[date(first).getMonth()] : NAME[kind], kind === 'event' ? btn('swap', 'Swap x and o', 'g') + btn('month', '&lsaquo;', 'ar', ' data-n="-1" aria-label="Month before"') + btn('month', '&rsaquo;', 'ar', ' data-n="1" aria-label="Month after"') : kind === 'todo' ? go('counts', 'Counts', 'g') : '') +
+      (kind === 'event' ? monthGrid(first, k) : '') + flip(kind, k) + '<div class="fill">' + list + more + '</div>' + nav(PAGE[kind]));
+  }
+
   const PAGES = {
+    todo: (q) => section('todo', q), reminders: (q) => section('reminder', q), events: (q) => section('event', q),
     home() {
-      const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, ''), past = clock24();
-      // Today: what is happening, then what needs doing.
-      const now = events(t, t).map((e) => '<button class="t e' + (e.data.time && e.data.time < past ? ' g' : '') + '" data-act="go" data-to="event?id=' + esc(e.id) + '"><span>' + esc(e.data.text) + '</span><em>' + (time(e.data.time) || 'All day') + '</em></button>').concat(todays().map(row));
-      // The seven days after today: events, to-dos and reminders together.
-      const week = [];
-      for (let i = 1; i <= 7; i++) { const k = add(t, i); on(k).forEach((e, n) => week.push('<button data-act="' + (e.id ? 'go" data-to="event?id=' + esc(e.id) : 'day" data-day="' + k) + '"><span class="g">' + (n ? '' : i === 1 ? 'Tomorrow' : i === 7 ? 'Next ' + DAY[date(k).getDay()].slice(0, 3) : DAY[date(k).getDay()]) + '</span><span>' + esc(e.text) + '</span><span class="g">' + e.time + '</span></button>')); }
-      // Show as much of both as the screen has room for.
-      const room = 460 + (6 - (grid.split('<button').length - 1) / 7) * 48 - (off ? 100 : 0);
-      let a = now.length, b = week.length;
-      while (a * 48 + (a < now.length ? 38 : 0) + b * 38 + (b < week.length ? 38 : 0) > room) { if (a * 48 >= b * 38) a--; else b--; }
+      const t = today(), w = Feeds.now(), first = t.slice(0, 7) + '-01', off = offline(), grid = monthGrid(first, '');
+      // Three lists share the room there is. The longest gives way first.
+      const all = ['todo', 'reminder', 'event'].map((k) => ({ k, l: coming(k) })), high = (x) => (x.l.length ? x.n * 42 + (x.n < x.l.length ? 34 : 0) : 38);
+      let room = 410 + (6 - (grid.split('<button').length - 1) / 7) * 44 - (off ? 90 : 0);
+      all.forEach((x) => { x.n = x.l.length; });
+      while (all.reduce((s, x) => s + high(x), 0) > room) { const b = all.slice().sort((x, y) => y.n - x.n)[0]; if (b.n < 2) break; b.n--; }
+      const block = (x) => '<section><div class="bar">' + go(PAGE[x.k], NAME[x.k] + ' <i>&rsaquo;</i>', 'ttl') + btn('add', '+', 'add', ' data-k="' + x.k + '" aria-label="Add ' + ONE[x.k] + '"') + '</div>' + (x.l.length ? x.l.slice(0, x.n).map((i) => item(i)).join('') + (x.n < x.l.length ? go(PAGE[x.k], (x.l.length - x.n) + ' more', 'g more') : '') : '<p class="none">Nothing this week</p>') + (x.k === 'event' ? '<div class="cal">' + grid + '</div>' : '') + '</section>';
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
       return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
         '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' +
-        '<div><h2 class="s g">Today</h2>' + (now.length ? now.slice(0, a).join('') + (a < now.length ? go('todo', (now.length - a) + ' more today', 'g') : '') : '<p>Nothing today</p>') + '</div>' +
-        '<div class="ahead"><h2 class="s g">Next 7 days</h2>' + (week.length ? week.slice(0, b).join('') + (b < week.length ? go('week', (week.length - b) + ' more this week', 'g') : '') : '<p>Nothing coming up</p>') + '</div>' +
-        '<div class="cal">' + go('month', MON[date(first).getMonth()], 's g') + grid + '</div><div class="nav">' + NAV.slice(1).map((n) => go(n[0], n[1])).join('') + '</div></div></div>';
+        all.map(block).join('') + '<div class="nav">' + NAV.slice(4).map((n) => go(n[0], n[1] + (n[0] === 'shopping' && shop().some((i) => !i.on) ? ' ' + shop().filter((i) => !i.on).length : ''))).join('') + '</div></div></div>';
     },
-    todo() {
-      const l = todays(), t = today(), later = Store.all('todo').filter((i) => !i.data.done && (!i.data.date || i.data.date > t)).sort((a, b) => (a.data.date || '9').localeCompare(b.data.date || '9')).slice(0, 5);
-      return page(head('Today', go('add?kind=todo', 'Add')) + '<div class="in col">' + (l.length ? l.slice(0, 9).map(row).join('') : '<p class="none">Nothing to do</p>') + '</div>' +
-        rows(later.map((i) => [i.data.date ? near(i.data.date) : 'Some time', esc(i.data.text)])) + '<div class="in acts g">' + go('reminders', 'Reminders') + go('counts', 'Counts') + '</div>' + nav('todo'));
-    },
-    shopping() {
-      const l = shop();
-      return page(head('Shopping', go('add?kind=shop', 'Add')) + '<div class="in col" style="min-height:832px">' + (l.length ? l.slice(0, 13).map(row).join('') : '<p class="none">Nothing to buy</p>') + '</div>' + nav('shopping'));
-    },
-    week() {
-      let h = '';
-      for (let i = 0; i < 7; i++) {
-        const k = add(today(), i), l = on(k);
-        h += '<span>' + date(k).getDate() + xo(k) + '</span><span class="g">' + DAY[date(k).getDay()].slice(0, 3) + '</span><span>' + (l.length ? l.map((e) => e.id ? btn('go', esc(e.text), '', ' data-to="event?id=' + e.id + '"') : esc(e.text)).join('<br>') : '<span class="g">Free</span>') + '</span><span class="g r">' + l.map((e) => e.time).join('<br>') + '</span>';
-      }
-      const after = events(add(today(), 7), add(today(), 60)).slice(0, 2);
-      return page(head('This week', btn('swap', 'Swap x and o', 'g') + go('month', 'Month', 'g') + go('add?kind=event', 'Add')) + '<div class="week">' + h + '</div>' + (after.length ? rows(after.map((e, i) => [i ? '' : 'After that', esc(e.data.text) + ', ' + near(e.data.date)])) : '<span></span>') + nav('week'));
-    },
-    month(q) {
-      const first = q.m || today().slice(0, 7) + '-01', sel = q.day || '', l = sel ? on(sel).map((e) => [e.time || near(sel), e]) : events(first.slice(0, 7) === today().slice(0, 7) ? today() : first, add(months(first, 1), 6)).slice(0, 4).map((e) => [near(e.data.date), { id: e.id, text: e.data.text + (e.data.time ? ', ' + time(e.data.time) : '') }]);
-      return page(head(MON[date(first).getMonth()], btn('swap', 'Swap x and o', 'g') + btn('month', '&lt;', 'g', ' data-n="-1" aria-label="Month before"') + btn('month', '&gt;', 'g', ' data-n="1" aria-label="Month after"') + go('week', 'Week', 'g')) + monthGrid(first, sel) +
-        '<div style="min-height:220px">' + (l.length ? rows(l.slice(0, 4).map((r) => [r[0], r[1].id ? btn('go', esc(r[1].text), '', ' data-to="event?id=' + r[1].id + '"') : esc(r[1].text)])) : sel ? rows([[near(sel), '<span class="g">Free</span>']]) : '') + '</div><div class="in acts">' + go('add?kind=event' + (sel ? '&day=' + sel : ''), 'Add' + (sel ? ' to ' + (near(sel) === 'Today' || near(sel) === 'Tomorrow' ? near(sel).toLowerCase() : near(sel)) : '')) + '</div>' + nav('week'));
-    },
-    event(q) {
-      const e = Store.get(q.id);
-      if (!e) return PAGES.week();
-      const d = date(e.data.date);
-      return page(head(esc(e.data.text), btn('back', 'Back', 'g')) + rows([['When', DAY[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() + ' &nbsp;' + xo(e.data.date) + (e.data.time ? '<br>' + time(e.data.time) : '')]].concat(e.data.where ? [['Where', esc(e.data.where)]] : [])) + '<div class="in acts">' + go('add?edit=' + e.id, 'Change') + btn('remove', 'Remove', 'g', ' data-id="' + e.id + '" data-to="week"') + '</div>' + nav('week'));
-    },
-    reminders() {
-      const l = Store.all('reminder').filter((r) => r.data.next).sort((a, b) => a.data.next.localeCompare(b.data.next)).slice(0, 14);
-      return page(head('Reminders', btn('back', 'Back', 'g') + go('add?kind=reminder', 'Add')) + '<div style="min-height:900px">' + (l.length ? rows(l.map((r) => [near(r.data.next), btn('go', esc(r.data.text) + (r.data.every !== 'once' ? ' <span class="g">' + EVERY.find((e) => e[0] === r.data.every)[1].toLowerCase() + '</span>' : ''), '', ' data-to="reminder?id=' + r.id + '"')])) : '<p class="in none">No reminders</p>') + '</div>' + nav('todo'));
-    },
-    reminder(q) {
-      const r = Store.get(q.id);
-      if (!r) return PAGES.reminders();
-      return page(head(esc(r.data.text), btn('back', 'Back', 'g')) + rows([['Next', r.data.next ? near(r.data.next) : 'Done'], ['Repeats', EVERY.find((e) => e[0] === r.data.every)[1]]]) + '<div class="in acts">' + go('add?edit=' + r.id, 'Change') + btn('remove', 'Remove', 'g', ' data-id="' + r.id + '" data-to="reminders"') + '</div>' + nav('todo'));
+    shopping(q) {
+      const l = shop().map((i) => Object.assign(i, { tick: true }));
+      return page(head('Shopping') + '<div class="fill"><div class="list">' + (l.length ? pages(l, 12, q, true) : '<p class="none">Nothing to buy</p>') + btn('add', '+ Add something to buy', 'plus', ' data-k="shop"') + '</div></div>' + nav('shopping'));
     },
     counts() {
       const c = counts().slice(0, 5);
@@ -216,16 +240,16 @@
     note(q) {
       const n = Store.get(q.id);
       if (!n) return PAGES.home();
-      return page('<p class="note' + (n.data.text.length > 60 ? ' long' : '') + '">' + esc(n.data.text) + '</p><div class="acts">' + btn('remove', 'Take it down', '', ' data-id="' + n.id + '" data-to="home"') + go('home', 'Leave it up', 'g') + '</div>');
+      return page('<p class="note' + (n.data.text.length > 60 ? ' long' : '') + '">' + esc(n.data.text) + '</p><div class="acts">' + btn('remove', 'Take it down', '', ' data-id="' + n.id + '" data-to="home"') + btn('edit', 'Edit', '', ' data-id="' + n.id + '"') + go('home', 'Leave it up', 'g') + '</div>');
     },
     add(q) {
-      const KIND = [['todo', 'To do'], ['shop', 'Shopping'], ['event', 'Calendar'], ['reminder', 'Reminder'], ['note', 'Note']], line = (l, a, v) => '<span class="g">' + l + '</span>' + btn(a, '&lt;', '', ' data-n="-1" aria-label="' + l + ' before"') + '<span>' + v + '</span>' + btn(a, '&gt;', '', ' data-n="1" aria-label="' + l + ' after"');
+      const KIND = [['todo', 'To do'], ['reminder', 'Reminder'], ['event', 'Event'], ['shop', 'Shopping'], ['note', 'Note']], line = (l, a, v) => '<span class="g">' + l + '</span>' + btn(a, '&lt;', '', ' data-n="-1" aria-label="' + l + ' before"') + '<span>' + v + '</span>' + btn(a, '&gt;', '', ' data-n="1" aria-label="' + l + ' after"');
       const o = q.kind === 'event' ? line('Day', 'k-day', near(q.day) + ' &nbsp;' + xo(q.day)) + line('Time', 'k-time', q.time ? time(q.time) + (q.time < '12' ? ' am' : ' pm') : 'No time') :
-        q.kind === 'reminder' ? line('First', 'k-day', near(q.day)) + line('Repeats', 'k-every', EVERY.find((e) => e[0] === q.every)[1]) : q.kind === 'todo' ? line('Day', 'k-when', q.day ? near(q.day) : 'Some time') : '';
+        q.kind === 'reminder' ? line('First', 'k-day', near(q.day)) + line('Repeats', 'k-every', EVERY.find((e) => e[0] === q.every)[1]) : q.kind === 'todo' ? line('Day', 'k-when', q.day ? near(q.day) : 'No day set') : '';
       const keys = (s) => '<div>' + s.split('').map((c) => btn('key', esc(c), '', ' data-k="' + esc(c) + '"')).join('') + '</div>';
-      return page(head(q.edit ? 'Change' : 'Add', btn('back', 'Cancel', 'g')) + (q.edit ? '' : '<div class="kinds">' + KIND.map((k) => btn('kind', k[1], k[0] === q.kind ? 'on' : '', ' data-k="' + k[0] + '"')).join('') + '</div>') +
+      return page(head((q.edit ? 'Edit ' : 'Add ') + (q.kind === 'shop' ? 'to shopping' : (q.kind === 'event' && !q.edit ? 'an ' : q.edit ? '' : 'a ') + ONE[q.kind]).replace('Edit to shopping', 'Edit shopping'), (q.edit ? btn('erase', 'Delete', '', ' data-id="' + esc(q.edit) + '"') : '') + btn('back', 'Cancel', 'g')) + (q.edit ? '' : '<div class="kinds">' + KIND.map((k) => btn('kind', k[1], k[0] === q.kind ? 'on' : '', ' data-k="' + k[0] + '"')).join('') + '</div>') +
         '<p class="typed' + (q.text.length > 26 ? ' long' : '') + '">' + esc(q.text) + '<u></u></p><div class="opts">' + o + '</div><div class="keys">' + (q.num ? keys('1234567890') + keys('-:;()$&@') + keys(".,?!'\"/") : keys('qwertyuiop') + keys('asdfghjkl') + keys('zxcvbnm')) +
-        '<div class="low">' + btn('del', 'Delete', 'g') + btn('num', q.num ? 'abc' : '123', 'g') + btn('key', 'Space', 'g', ' data-k=" "') + btn('done', q.edit ? 'Save' : 'Add') + '</div></div>');
+        '<div class="low">' + btn('del', '&larr;', 'g', ' aria-label="Backspace"') + btn('num', q.num ? 'abc' : '123', 'g') + btn('key', 'Space', 'g', ' data-k=" "') + btn('done', q.edit ? 'Save' : 'Add') + '</div></div>');
     },
     settings() {
       const c = conf(), s = Store.status(), st = !s.cloud ? 'Only on this device' : !s.signedIn ? 'Signed out' : s.failing ? 'No connection' : s.waiting ? 'Saving' : 'Up to date';
@@ -241,9 +265,10 @@
     if (!back && a[0] !== 'home') W.hist.push([W.page, W.q]); else if (a[0] === 'home') W.hist = [];
     if (a[0] === 'add') {
       const old = q.edit && Store.get(q.edit);
-      if (old) { q.kind = old.kind; q.text = old.data.text; q.day = old.data.date || old.data.next || today(); q.time = old.data.time || ''; q.every = old.data.every || 'once'; }
-      q.kind = q.kind || 'todo'; q.text = q.text || ''; q.day = q.day || today(); q.time = q.time || ''; q.every = q.every || 'once';
+      if (old) { q.kind = old.kind; q.text = old.data.text; q.day = old.data.date || old.data.next || (old.kind === 'todo' ? '' : today()); q.time = old.data.time || ''; q.every = old.data.every || 'once'; }
+      q.kind = q.kind || 'todo'; q.text = q.text || ''; if (!old) q.day = q.day || today(); q.time = q.time || ''; q.every = q.every || 'once';
     }
+    const old = document.getElementById('toast'); if (old && a[0] === 'add') old.remove();
     W.page = a[0]; W.q = q; draw();
   }
   function back() { const h = W.hist.pop(); W.page = h ? h[0] : 'home'; W.q = h ? h[1] : {}; draw(); }
@@ -424,46 +449,54 @@
   }
 
   // ==================================================== the phone
-  const P = { tab: 'today', m: '', day: '', msg: '', busy: false };
-  const TABS = [['today', 'Today'], ['shopping', 'Shopping'], ['calendar', 'Calendar'], ['wall', 'Wall'], ['more', 'More']];
+  const P = { tab: 'home', day: '', sheet: null, msg: '' };
+  const TABS = [['home', 'Home'], ['todo', 'To do'], ['reminders', 'Reminders'], ['events', 'Events'], ['more', 'More']];
+  const phoneSection = (kind) => {
+    const k = P.day || today(), l = things(kind, k), past = k < today() && kind !== 'event';
+    let more = '';
+    if (kind === 'todo') { const s = Store.all('todo').filter((i) => !i.data.done && !i.data.date); more = s.length ? '<h2>No day set</h2>' + s.map((i) => item({ id: i.id, text: i.data.text, tick: true }, true)).join('') : ''; }
+    if (kind === 'reminder') { const s = Store.all('reminder').filter((r) => r.data.next).sort((a, b) => a.data.next.localeCompare(b.data.next)); more = s.length ? '<h2>All reminders</h2>' + s.map((r) => item({ id: r.id, text: r.data.text, when: near(r.data.next) }, true)).join('') : ''; }
+    return '<div class="top"><h1>' + (kind === 'event' ? MON[date(k).getMonth()] : NAME[kind]) + '</h1>' + (kind === 'event' ? '<span class="arrows">' + btn('month', '&lsaquo;', '', ' data-n="-1" aria-label="Month before"') + btn('month', '&rsaquo;', '', ' data-n="1" aria-label="Month after"') + '</span>' : '') + '</div><main>' + (kind === 'event' ? monthGrid(k.slice(0, 7) + '-01', k) : '') + flip(kind, k) +
+      (l.map((i) => item(i, true)).join('') || '<p class="none">' + NONE[kind] + '</p>') + (past ? '' : btn('add', '+ Add ' + (kind === 'event' ? 'an event' : kind === 'reminder' ? 'a reminder' : 'something to do'), 'plus', ' data-k="' + kind + '" data-day="' + k + '"')) + more +
+      (kind === 'event' ? btn('swap', '<span>Swap x and o</span><span class="g">Today is ' + mark(today()) + '</span>', 'swap') : '') + '</main>';
+  };
   const PHONE = {
-    today() {
-      const l = todays(), t = today(), later = Store.all('todo').filter((i) => !i.data.done && (!i.data.date || i.data.date > t)).sort((a, b) => (a.data.date || '9').localeCompare(b.data.date || '9')), d = date(t);
-      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + btn('swap', 'Swap', '', ' aria-label="Swap x and o"') + '</div><main>' + (l.map(line).join('') || '<p class="none">Nothing to do today</p>') + form('todo', 'Add something to do', 'Take out the trash', '<select name="when" aria-label="Day"><option value="0">Today</option><option value="1">Tomorrow</option><option value="">Some time</option></select>') +
-        (later.length ? '<h2>Later</h2>' + later.map((i) => '<div class="ev"><span class="g">' + (i.data.date ? near(i.data.date).slice(0, 9) : '') + '</span><span>' + esc(i.data.text) + '</span>' + x(i.id) + '</div>').join('') : '') + '</main>';
+    todo: () => phoneSection('todo'), reminders: () => phoneSection('reminder'), events: () => phoneSection('event'),
+    home() {
+      const t = today(), d = date(t), w = Feeds.now(), l = shop().filter((i) => !i.on);
+      const block = (k, tab, rows, none) => '<section><div class="bar">' + btn('tab', NAME[k] + ' <i>&rsaquo;</i>', 'ttl', ' data-k="' + tab + '"') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + ONE[k] + '"') + '</div>' + (rows.slice(0, 6).map((i) => item(i)).join('') || '<p class="none">' + none + '</p>') + (rows.length > 6 ? btn('tab', (rows.length - 6) + ' more', 'g more', ' data-k="' + tab + '"') : '') + '</section>';
+      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g">' + w.temp + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '</main>';
     },
-    shopping() { return '<div class="top"><h1>Shopping</h1></div><main>' + (shop().map(line).join('') || '<p class="none">Nothing to buy</p>') + form('shop', 'Add to shopping', 'Oat milk', '') + '</main>'; },
-    calendar() {
-      const first = P.m || today().slice(0, 7) + '-01', sel = P.day || today(), l = on(sel);
-      return '<div class="top"><h1>' + MON[date(first).getMonth()] + '</h1><span>' + btn('month', '&lt;', 'x', ' data-n="-1" aria-label="Month before"') + btn('month', '&gt;', 'x', ' data-n="1" aria-label="Month after"') + '</span></div><main>' + monthGrid(first, sel) +
-        btn('swap', '<span>Swap x and o</span><span class="g">Today is ' + mark(today()) + '</span>', 'swap') + '<h2>' + near(sel) + '</h2>' + (l.map((e) => '<div class="ev"><span class="g">' + e.time + '</span><span>' + esc(e.text) + '</span>' + (e.id ? x(e.id) : '<span></span>') + '</div>').join('') || '<p class="none">Free</p>') +
-        form('event', 'Add to ' + (near(sel) === 'Today' ? 'today' : near(sel) === 'Tomorrow' ? 'tomorrow' : near(sel)), 'Dentist', '<select name="time" aria-label="Time">' + evTime() + '</select><input name="where" aria-label="Where" placeholder="Where, if it matters" autocomplete="off">') + '</main>';
-    },
-    wall() {
-      const n = Store.all('note').sort((a, b) => b.data.at - a.data.at), ph = Store.all('photo').sort((a, b) => b.edited_at - a.edited_at).slice(0, 30);
-      return '<div class="top"><h1>On the wall</h1></div><main>' + form('note', 'Leave a note', 'There is soup in the fridge', '') + n.map((i) => '<div class="line"><span style="flex:1">' + esc(i.data.text) + '</span>' + x(i.id) + '</div>').join('') +
-        '<h2>Photos</h2>' + btn('pickphoto', 'Add memories', 'go', ' data-k="memory"') + btn('pickphoto', 'Add a photo booth strip', 'go', ' data-k="booth"') + '<p class="msg">For a strip, pick one photo of the whole strip, or its four frames in order.</p>' + (P.msg ? '<p class="msg" role="status">' + esc(P.msg) + '</p>' : '') +
-        '<div class="shots" style="margin-top:16px">' + ph.map((p) => btn('photo', '<img alt="" data-photo="' + p.id + '">', '', ' data-id="' + p.id + '" aria-label="Remove this photo"')).join('') + '</div></main>';
-    },
+    shopping() { return '<div class="top"><h1>Shopping</h1>' + btn('tab', 'Home', 'g', ' data-k="home"') + '</div><main>' + (shop().map((i) => item(Object.assign(i, { tick: true }), true)).join('') || '<p class="none">Nothing to buy</p>') + form('shop', 'Add to shopping', 'Oat milk', '') + '</main>'; },
     more() {
-      const r = Store.all('reminder').filter((i) => i.data.next).sort((a, b) => a.data.next.localeCompare(b.data.next)), c = Feeds.channels(), s = Store.status();
-      return '<div class="top"><h1>More</h1></div><main><h2 style="margin-top:0">Reminders</h2>' + r.map((i) => '<div class="ev"><span class="g">' + near(i.data.next).slice(0, 9) + '</span><span>' + esc(i.data.text) + '</span>' + x(i.id) + '</div>').join('') + form('reminder', 'Add a reminder', 'Water filter', '<select name="every" aria-label="Repeats">' + EVERY.map((e) => '<option value="' + e[0] + '">' + e[1] + '</option>').join('') + '</select><input name="first" type="date" aria-label="First day" value="' + today() + '">') +
-        '<h2>Are.na channels</h2>' + c.map((i, n) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i) + '</span>' + btn('unchannel', 'Remove', 'x', ' data-n="' + n + '"') + '</div>').join('') + form('arena', 'Paste a link to a public channel', 'are.na/name/channel', '') + (P.msg ? '<p class="msg" role="status">' + esc(P.msg) + '</p>' : '') +
+      const c = Feeds.channels(), s = Store.status(), n = Store.all('note').sort((a, b) => b.data.at - a.data.at), ph = Store.all('photo').sort((a, b) => b.edited_at - a.edited_at).slice(0, 30), msg = P.msg ? '<p class="msg" role="status">' + esc(P.msg) + '</p>' : '';
+      return '<div class="top"><h1>More</h1></div><main>' + btn('tab', 'Shopping <i>&rsaquo;</i>', 'ttl', ' data-k="shopping"') + '<h2>Notes on the wall</h2>' + n.map((i) => item({ id: i.id, text: i.data.text }, true)).join('') + form('note', 'Leave a note', 'There is soup in the fridge', '') +
+        '<h2>Photos on the wall</h2>' + btn('pickphoto', 'Add memories', 'go', ' data-k="memory"') + btn('pickphoto', 'Add a photo booth strip', 'go', ' data-k="booth"') + '<p class="msg">For a strip, pick one photo of the whole strip, or its four frames in order.</p>' + msg + '<div class="shots" style="margin-top:16px">' + ph.map((p) => btn('photo', '<img alt="" data-photo="' + p.id + '">', '', ' data-id="' + p.id + '" aria-label="Remove this photo"')).join('') + '</div>' +
+        '<h2>Are.na channels</h2>' + c.map((i, k) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i) + '</span>' + btn('unchannel', 'Remove', 'x', ' data-n="' + k + '"') + '</div>').join('') + form('arena', 'Paste a link to a public channel', 'are.na/name/channel', '') +
         '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
     }
   };
-  const x = (id) => btn('remove', 'Remove', 'x', ' data-id="' + id + '"');
-  const line = (i) => '<div class="line">' + row(i) + (Store.get(i.id).kind === 'reminder' ? '' : x(i.id)) + '</div>';
+  // Adding or changing one thing on a phone.
+  function sheet() {
+    const s = P.sheet, i = s.id && Store.get(s.id), d = (i && i.data) || {}, k = s.kind, f = (id, label, control) => '<label for="' + id + '">' + label + '</label>' + control;
+    return '<div class="phone sheet"><div class="top"><h1>' + (i ? 'Edit ' + ONE[k] : 'Add ' + (k === 'shop' ? 'to shopping' : (k === 'event' ? 'an ' : 'a ') + ONE[k])) + '</h1>' + btn('unsheet', 'Cancel', 'g') + '</div><main><form data-kind="sheet">' + f('s-text', 'What', '<input id="s-text" name="text" maxlength="200" autocomplete="off" enterkeyhint="done" value="' + esc(d.text || '') + '">') +
+      (k === 'todo' || k === 'event' || k === 'reminder' ? f('s-day', k === 'reminder' ? 'Next on' : k === 'todo' ? 'Day (leave empty for no day)' : 'Day', '<input id="s-day" name="day" type="date" value="' + (i ? d.date || d.next || '' : s.day) + '">') : '') +
+      (k === 'event' ? f('s-time', 'Time (leave empty for all day)', '<input id="s-time" name="time" type="time" value="' + esc(d.time || '') + '">') + f('s-where', 'Where', '<input id="s-where" name="where" autocomplete="off" value="' + esc(d.where || '') + '">') : '') +
+      (k === 'reminder' ? f('s-every', 'Repeats', '<select id="s-every" name="every">' + EVERY.map((e) => '<option value="' + e[0] + '"' + (e[0] === d.every ? ' selected' : '') + '>' + e[1] + '</option>').join('') + '</select>') : '') +
+      '<div class="two"><button class="go">' + (i ? 'Save' : 'Add') + '</button>' + (i ? btn('erase', 'Delete', 'go g', ' data-id="' + esc(s.id) + '" type="button"') : '') + '</div></form></main></div>';
+  }
   const form = (kind, label, hint, more) => '<form data-kind="' + kind + '"><label for="f-' + kind + '">' + label + '</label><input id="f-' + kind + '" name="text" placeholder="' + hint + '" autocomplete="off" maxlength="200" enterkeyhint="done">' + more + '<button class="go">Add</button></form>';
   let waiting = false;
   function phone() {
+    if (P.sheet) { if (!root.querySelector('.sheet')) { root.innerHTML = sheet(); if (!P.sheet.id) root.querySelector('#s-text').focus(); } return; }
+    if (root.querySelector('.sheet')) root.innerHTML = '';
     const a = document.activeElement;
     // Never redraw under someone's typing.
     if (a && /INPUT|SELECT/.test(a.tagName) && root.contains(a)) { waiting = true; return; }
     waiting = false;
     const m = root.querySelector('main'), y = m && m.dataset.tab === P.tab ? m.scrollTop : 0, keepText = {};
     root.querySelectorAll('form').forEach((f) => { keepText[f.dataset.kind] = [].map.call(f.elements, (e) => e.value); });
-    root.innerHTML = '<div class="phone">' + PHONE[P.tab]() + mic() + '<nav>' + TABS.map((t) => btn('tab', t[1], t[0] === P.tab ? 'on' : '', ' data-k="' + t[0] + '"')).join('') + '</nav></div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
+    root.innerHTML = '<div class="phone">' + PHONE[P.tab]() + mic() + '<nav>' + TABS.map((t) => btn('tab', t[1], t[0] === (P.tab === 'shopping' ? 'home' : P.tab) ? 'on' : '', ' data-k="' + t[0] + '"')).join('') + '</nav></div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
     const n = root.querySelector('main'); n.dataset.tab = P.tab; n.scrollTop = y;
     root.querySelectorAll('form').forEach((f) => (keepText[f.dataset.kind] || []).forEach((v, i) => { const e = f.elements[i]; if (e && e.tagName !== 'BUTTON' && v) e.value = v; }));
     photos(root);
@@ -479,14 +512,32 @@
     P.msg = bad ? bad + ' could not be read. Try saving as JPEG first.' : f.length ? 'Added. They will come up on the wall.' : ''; phone();
   }
 
+  // A line at the bottom saying what just happened, with a way back.
+  let toasting = 0;
+  function toast(text, undo) {
+    const old = document.getElementById('toast'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'toast'; el.className = isPhone ? 'on-phone' : ''; el.setAttribute('role', 'status');
+    el.innerHTML = '<span>' + esc(text) + '</span><button>Undo</button>';
+    el.addEventListener('click', (e) => { e.stopPropagation(); touched = Date.now(); if (e.target.tagName === 'BUTTON') undo(); el.remove(); });
+    if (isPhone) document.body.appendChild(el); else root.querySelector('#stage').insertBefore(el, dim);
+    clearTimeout(toasting); toasting = setTimeout(() => el.remove(), 7000);
+  }
+
   // ==================================================== what buttons do
   const ACT = {
     go: (d) => to(d.to), back, swap,
     full() { W.saver = true; full = Date.now(); light(true); },
     tick: (d) => tick(d.id),
     remove(d) { Store.remove(d.id); if (!isPhone && d.to) { W.hist = []; to(d.to); W.hist = []; } },
-    month(d) { if (isPhone) { P.m = months(P.m || today().slice(0, 7) + '-01', Number(d.n)); P.day = P.m; phone(); } else { W.q = { m: months(W.q.m || today().slice(0, 7) + '-01', Number(d.n)) }; draw(); } },
-    day(d) { if (!isPhone && W.page === 'home') to('month?m=' + d.day.slice(0, 7) + '-01&day=' + d.day); else if (isPhone) { P.day = d.day; P.m = d.day.slice(0, 7) + '-01'; phone(); } else { W.q = { m: W.q.m, day: W.q.day === d.day ? '' : d.day }; draw(); } },
+    month(d) { if (isPhone) { P.day = months((P.day || today()).slice(0, 7) + '-01', Number(d.n)); phone(); } else { const m = months((W.q.m || W.q.day || today()).slice(0, 7) + '-01', Number(d.n)); W.q = { m, day: m.slice(0, 7) === today().slice(0, 7) ? today() : m }; draw(); } },
+    pick(d) { if (isPhone) { P.day = d.day; phone(); } else { W.q = { day: d.day }; draw(); } },
+    flip(d) { ACT.pick({ day: add((isPhone ? P.day : W.q.day) || today(), Number(d.n)) }); },
+    day(d) { if (isPhone) { P.tab = 'events'; P.day = d.day; phone(); } else if (W.page === 'events') ACT.pick(d); else to('events?day=' + d.day); },
+    more(d) { W.q[d.k] = (Number(W.q[d.k]) || 0) + 1; draw(); },
+    add(d) { if (isPhone) { P.sheet = { kind: d.k, day: d.day || today() }; phone(); } else to('add?kind=' + d.k + '&day=' + (d.day || '')); },
+    edit(d) { const i = Store.get(d.id); if (!i) return; if (isPhone) { P.sheet = { id: d.id, kind: i.kind }; phone(); } else to('add?edit=' + d.id); },
+    erase(d) { const i = Store.get(d.id); if (!i) return; Store.remove(d.id); if (isPhone) { P.sheet = null; phone(); } else back(); toast('Deleted ' + i.data.text, () => Store.restore(i)); },
+    unsheet() { P.sheet = null; phone(); },
     keep(d) { const p = ls.get('shown', []).find((i) => i.id === d.id), k = Store.get('pic-' + d.id); Store.put('pic', { keep: !(k && k.data.keep), pic: p }, 'pic-' + d.id); },
     hide(d) { Store.put('pic', { hide: true, keep: false }, 'pic-' + d.id); if (shown && shown.id === d.id) shown.at = 0; back(); },
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
@@ -497,8 +548,8 @@
     key(d) { const q = W.q; if (q.text.length < 80 && !(d.k === ' ' && (!q.text || / $/.test(q.text)))) q.text += q.text ? d.k : d.k.toUpperCase(); if (d.k === ' ') q.num = false; draw(); },
     num() { W.q.num = !W.q.num; draw(); },
     del() { W.q.text = W.q.text.slice(0, -1); draw(); },
-    'k-day'(d) { const n = add(W.q.day, Number(d.n)); if (n >= today()) W.q.day = n; draw(); },
-    'k-when'(d) { const o = [today(), add(today(), 1), add(today(), 2), add(today(), 3), add(today(), 4), add(today(), 5), add(today(), 6), '']; W.q.day = o[(Math.max(0, o.indexOf(W.q.day)) + Number(d.n) + o.length) % o.length]; draw(); },
+    'k-day'(d) { const n = add(W.q.day, Number(d.n)); if (n >= today()) W.q.day = n; else if (W.q.day < today()) W.q.day = today(); draw(); },
+    'k-when'(d) { const q = W.q, t = today(); q.day = !q.day ? (d.n > 0 ? t : '') : add(q.day, Number(d.n)) < t ? (d.n > 0 ? t : '') : add(q.day, Number(d.n)); draw(); },
     'k-time'(d) { let i = W.q.time ? Number(W.q.time.slice(0, 2)) * 2 + (W.q.time.slice(3) >= '30' ? 1 : 0) + Number(d.n) : d.n > 0 ? 18 : 34; W.q.time = i < 12 || i > 47 ? '' : p2(Math.floor(i / 2)) + ':' + (i % 2 ? '30' : '00'); draw(); },
     'k-every'(d) { const i = EVERY.findIndex((e) => e[0] === W.q.every); W.q.every = EVERY[(i + Number(d.n) + EVERY.length) % EVERY.length][0]; draw(); },
     done() {
@@ -511,9 +562,9 @@
       if (!q.edit) data.made = Date.now();
       if (q.kind === 'note') data.at = Date.now();
       Store.put(q.kind, data, q.edit || undefined);
-      W.hist = []; to({ todo: 'todo', shop: 'shopping', event: 'week', reminder: 'reminders', note: 'home' }[q.kind]); W.hist = [];
+      W.hist = []; to(PAGE[q.kind] + (data.date || data.next ? '?day=' + (data.date || data.next) : '')); W.hist = [];
     },
-    tab(d) { P.tab = d.k; P.msg = ''; if (d.k === 'calendar') { P.m = ''; P.day = ''; } phone(); },
+    tab(d) { P.tab = d.k; P.msg = ''; P.day = ''; P.sheet = null; phone(); },
     pickphoto(d) { photoKind = d.k; root.querySelector('#file').click(); },
     photo(d, el) { if (el.dataset.sure) Store.remove(d.id); else { el.dataset.sure = 1; el.innerHTML = '<span style="display:grid;place-items:center;height:100%;font-size:16px">Remove?</span>'; } },
     unchannel(d) { const s = Feeds.channels().slice(); s.splice(Number(d.n), 1); Store.put('arena', { slugs: s }, 'arena'); },
@@ -521,7 +572,18 @@
     speak() {
       const s = root.querySelector('#stage');
       Voice.open({ phone: isPhone, into: isPhone ? document.body : s, before: isPhone ? null : dim, touch() { touched = Date.now(); }, esc, today, add, date, key, near, time, swap, tick, now: clock24,
-        open: () => todays().filter((i) => !i.on).concat(shop().filter((i) => !i.on)), every: (k) => { const e = EVERY.find((x) => x[0] === k); return e && e[1]; } });
+        // Everything it may look at or change.
+        list() {
+          const out = [], put = (kind, i, more) => out.push(Object.assign({ id: i.id, kind, text: i.data.text }, more)), t = today();
+          Store.all('todo').forEach((i) => put('todo', i, { date: i.data.date || 'none', done: !!i.data.done }));
+          Store.all('reminder').forEach((i) => put('reminder', i, { date: i.data.next || i.data.last, every: i.data.every, done: i.data.last === t }));
+          events(add(t, -7), add(t, 180)).forEach((i) => put('event', i, { date: i.data.date, time: i.data.time || 'none' }));
+          Store.all('shop').forEach((i) => put('shop', i, { done: !!i.data.done }));
+          Store.all('note').forEach((i) => put('note', i));
+          return out;
+        },
+        go(kind, day) { if (isPhone) { P.sheet = null; P.tab = PAGE[kind] || 'home'; P.day = day || ''; phone(); } else to((PAGE[kind] || 'home') + (day ? '?day=' + day : '')); },
+        every: (k) => { const e = EVERY.find((x) => x[0] === k); return e && e[1]; } });
     }
   };
   root.addEventListener('click', (e) => {
@@ -546,20 +608,35 @@
       return;
     }
     if (!v.text) return;
-    const day = P.day || today();
+    if (k === 'sheet') {
+      const s = P.sheet, d = { text: v.text };
+      if (s.kind === 'todo') d.date = v.day || null;
+      if (s.kind === 'event') { d.date = v.day || today(); d.time = v.time; d.where = v.where; }
+      if (s.kind === 'reminder') { d.next = v.day || today(); d.every = v.every; }
+      if (!s.id) { d.made = Date.now(); if (s.kind === 'note') d.at = Date.now(); }
+      f.elements.text.blur(); P.sheet = null; if (P.tab !== 'home') P.day = d.date || d.next || '';
+      Store.put(s.kind, d, s.id || undefined); phone();
+      return;
+    }
     f.reset(); f.elements.text.blur();
     if (k === 'arena') { const s = Feeds.slug(v.text), c = Feeds.channels(); P.msg = s ? '' : 'That does not look like a channel link'; if (s && c.indexOf(s) < 0) Store.put('arena', { slugs: c.concat(s) }, 'arena'); }
     else {
       const d = { text: v.text, made: Date.now() };
-      if (k === 'todo') d.date = v.when === '' ? null : add(today(), Number(v.when));
-      if (k === 'event') { d.date = day; d.time = v.time; d.where = v.where; }
-      if (k === 'reminder') { d.every = v.every; d.next = v.first || today(); }
       if (k === 'note') d.at = Date.now();
       Store.put(k, d);
     }
     phone();
     // Lists are usually typed several at a time.
-    if (k === 'shop' || k === 'todo') { const n = root.querySelector('form[data-kind=' + k + '] input'); if (n) n.focus(); }
+    if (k === 'shop') { const n = root.querySelector('form[data-kind=' + k + '] input'); if (n) n.focus(); }
+  });
+  // Swipe sideways to flip through the days.
+  let from = null;
+  root.addEventListener('touchstart', (e) => { const t = e.touches[0]; from = e.touches.length === 1 ? [t.clientX, t.clientY] : null; }, { passive: true });
+  root.addEventListener('touchend', (e) => {
+    if (!from || !running) return;
+    const t = e.changedTouches[0], dx = t.clientX - from[0], dy = t.clientY - from[1], p = isPhone ? (P.sheet ? '' : P.tab) : saver.classList.contains('on') ? '' : W.page;
+    from = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && ['todo', 'reminders', 'events'].indexOf(p) >= 0) { touched = Date.now(); ACT.flip({ n: dx < 0 ? 1 : -1 }); }
   });
   document.addEventListener('focusout', () => setTimeout(() => { if (waiting) phone(); }, 150));
 

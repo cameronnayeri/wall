@@ -2,8 +2,8 @@
 // The recording goes to the "voice" function in Supabase and comes back as things to add.
 (function () {
   const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const KIND = { todo: 'To do', shop: 'Shopping', event: 'Calendar', reminder: 'Reminder', note: 'Note', done: 'Checked off', swap: 'Swapped' };
-  let H, box = null, rec = null, stream = null, ctx = null, timer = 0, closing = 0, run = 0, undo = [];
+  const KIND = { todo: 'To do', shop: 'Shopping', event: 'Event', reminder: 'Reminder', note: 'Note' };
+  let seen = null, H, box = null, rec = null, stream = null, ctx = null, timer = 0, closing = 0, run = 0, undo = [];
 
   const show = (title, body, buttons) => {
     box.innerHTML = '<div><h1>' + title + '</h1>' + (body || '') + '</div><div class="acts">' + buttons.map((b) => '<button data-v="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>';
@@ -53,7 +53,7 @@
     if (ctx) try { meter = ctx.createAnalyser(); meter.fftSize = 1024; buf = new Uint8Array(1024); ctx.createMediaStreamSource(s).connect(meter); } catch (e) { meter = null; }
     rec.onstop = () => { const type = rec.mimeType || 'audio/mp4'; rec = null; quiet(); if (me === run) { if (sure && !heard) fail('Didn\u2019t hear anything'); else send(new Blob(parts, { type }), me); } };
     rec.start();
-    show('Listening', '<i class="level"></i><p class="g">\u201cAdd dishes to tomorrow, and a dentist appointment Monday at 3:30\u201d</p>', [['stop', 'Done'], ['close', 'Cancel']]);
+    show('Listening', '<i class="level"></i><p class="g">Try \u201cAdd dishes to tomorrow\u201d, \u201cMove the dentist to Friday at 3\u201d, \u201cDelete oat milk\u201d or \u201cWhat\u2019s on Monday?\u201d</p>', [['stop', 'Done'], ['close', 'Cancel']]);
     timer = setInterval(() => {
       const t = Date.now();
       if (meter) {
@@ -73,38 +73,67 @@
   function stop() { clearInterval(timer); if (rec && rec.state !== 'inactive') { rec.stop(); show('Working it out', '', [['close', 'Cancel']]); } }
 
   async function send(blob, me) {
-    const t = H.today(), cal = [], list = [];
-    for (let i = 0; i < 15; i++) { const k = H.add(t, i); cal.push(k + ' ' + DAY[H.date(k).getDay()] + (i === 0 ? ' (today)' : i === 1 ? ' (tomorrow)' : '')); }
-    H.open().slice(0, 60).forEach((i) => list.push({ id: i.id, text: i.text }));
+    const t = H.today(), cal = [], list = H.list().slice(0, 250);
+    for (let i = -7; i < 28; i++) { const k = H.add(t, i); cal.push(k + ' ' + DAY[H.date(k).getDay()] + (i === 0 ? ' (today)' : i === 1 ? ' (tomorrow)' : '')); }
     const f = new FormData();
     f.append('audio', blob, 'clip.' + (/webm/.test(blob.type) ? 'webm' : /ogg/.test(blob.type) ? 'ogg' : 'mp4'));
     f.append('info', JSON.stringify({ calendar: cal.join('\n') + '\nLater dates follow on from these.', now: H.now(), open: list }));
+    seen = null;
     let j;
     try { j = await Store.voice(f); } catch (e) { if (me === run) fail(e.message); return; }
     if (me !== run) return;
     const did = (Array.isArray(j.actions) ? j.actions : []).slice(0, 20).map((a) => apply(a, list)).filter(Boolean);
+    // A question opens the right page instead of a list of changes.
+    if (seen && !did.length) { const s = seen; close(); H.go(s[0], s[1]); return; }
     const said = j.said ? '<p class="g">\u201c' + H.esc(j.said.slice(0, 200)) + '\u201d</p>' : '';
-    if (!did.length) { show(j.said ? 'Nothing to add' : 'Didn\u2019t hear anything', said, [['again', 'Try again'], ['close', 'Close']]); closing = setTimeout(close, 15000); return; }
+    if (!did.length) { show(j.said ? 'Didn\u2019t find anything to do' : 'Didn\u2019t hear anything', said, [['again', 'Try again'], ['close', 'Close']]); closing = setTimeout(close, 15000); return; }
     show('Done', '<div class="did">' + did.slice(0, 8).map((d) => '<span class="g">' + d[0] + '</span><span>' + H.esc(d[1]) + (d[2] ? '<br><span class="g">' + H.esc(d[2]) + '</span>' : '') + '</span>').join('') + '</div>' + (did.length > 8 ? '<p class="g">and ' + (did.length - 8) + ' more</p>' : ''), [['close', 'OK'], ['undo', 'Undo'], ['again', 'Say more']]);
     closing = setTimeout(close, 12000);
   }
 
   // Never trust what comes back: check every field before it goes on a list.
   function apply(a, list) {
-    if (!a || !KIND[a.do]) return null;
-    const t = H.today(), text = String(a.text || '').trim().slice(0, 120);
-    const real = (k) => /^\d{4}-\d\d-\d\d$/.test(k || '') && H.key(H.date(k)) === k && k >= t, day = real(a.date) ? a.date : '', time = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.time || '') ? a.time : '';
-    if (a.do === 'swap') { H.swap(); undo.push(H.swap); return [KIND.swap, 'x and o', '']; }
-    if (a.do === 'done') { const i = list.find((x) => x.id === a.id); if (!i || i.used) return null; i.used = true; H.tick(i.id); undo.push(() => H.tick(i.id)); return [KIND.done, i.text, '']; }
-    if (!text) return null;
-    const d = { text, made: Date.now() };
-    let when = '';
-    if (a.do === 'todo') { d.date = day || null; when = day ? H.near(day) : 'Some time'; }
-    if (a.do === 'event') { if (!day) return null; d.date = day; d.time = time; when = H.near(day) + (time ? ', ' + H.time(time) + (time < '12' ? ' am' : ' pm') : ''); }
-    if (a.do === 'reminder') { d.next = day || t; d.every = H.every(a.every) ? a.every : 'once'; when = H.near(d.next) + (d.every === 'once' ? '' : ', ' + H.every(d.every).toLowerCase()); }
-    if (a.do === 'note') d.at = Date.now();
-    const id = Store.put(a.do, d); undo.push(() => Store.remove(id));
-    return [KIND[a.do], text, when];
+    if (!a) return null;
+    // The first version of the function named the kind in "do".
+    const act = KIND[a.do] ? 'add' : a.do, kind = KIND[a.do] ? a.do : a.kind;
+    const t = H.today(), text = String(a.text || '').trim().slice(0, 120), real = (k) => /^\d{4}-\d\d-\d\d$/.test(k || '') && H.key(H.date(k)) === k;
+    const day = real(a.date) ? a.date : '', clock = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.time || '') ? a.time : '';
+    const when = (k, d) => k === 'todo' ? (d.date ? H.near(d.date) : 'No day set') : k === 'event' ? H.near(d.date) + (d.time ? ', ' + H.time(d.time) + (d.time < '12' ? ' am' : ' pm') : '') : k === 'reminder' ? (d.next ? H.near(d.next) : '') + (d.every && d.every !== 'once' ? ', ' + H.every(d.every).toLowerCase() : '') : '';
+    if (act === 'swap') { H.swap(); undo.push(H.swap); return ['Swapped', 'x and o', '']; }
+    if (act === 'show') { seen = [KIND[kind] ? kind : 'event', day]; return null; }
+    if (act === 'add') {
+      if (!text || !KIND[kind] || (day && day < t)) return null;
+      const d = { text, made: Date.now() };
+      if (kind === 'todo') d.date = day || null;
+      if (kind === 'event') { if (!day) return null; d.date = day; d.time = clock; }
+      if (kind === 'reminder') { d.next = day || t; d.every = H.every(a.every) ? a.every : 'once'; }
+      if (kind === 'note') d.at = Date.now();
+      const id = Store.put(kind, d); undo.push(() => Store.remove(id));
+      return ['Added ' + KIND[kind].toLowerCase(), text, when(kind, d)];
+    }
+    // Everything else is about something already there.
+    const at = list.find((x) => x.id === a.id), i = at && Store.get(a.id);
+    if (!i) return null;
+    const was = JSON.parse(JSON.stringify(i));
+    if (act === 'done' || act === 'undone') {
+      const on = i.kind === 'reminder' ? i.data.last === t : !!i.data.done;
+      if (['todo', 'shop', 'reminder'].indexOf(i.kind) < 0 || on === (act === 'done')) return null;
+      H.tick(i.id); undo.push(() => H.tick(i.id));
+      return [act === 'done' ? 'Checked off' : 'Not done', i.data.text, ''];
+    }
+    if (act === 'delete') { Store.remove(i.id); undo.push(() => Store.restore(was)); return ['Deleted', i.data.text, when(i.kind, i.data)]; }
+    if (act === 'change') {
+      const d = {};
+      if (text && text !== i.data.text) d.text = text;
+      if (i.kind === 'todo') { if (day && day >= t) d.date = day; else if (a.date === 'none') d.date = null; }
+      if (i.kind === 'event') { if (day && day >= t) d.date = day; if (clock) d.time = clock; else if (a.time === 'none') d.time = ''; }
+      if (i.kind === 'reminder') { if (day && day >= t) d.next = day; if (H.every(a.every)) d.every = a.every; }
+      if (!Object.keys(d).some((k) => d[k] !== i.data[k])) return null;
+      Store.put(i.kind, d, i.id); undo.push(() => Store.restore(was));
+      const now = Store.get(i.id).data;
+      return ['Changed ' + KIND[i.kind].toLowerCase(), now.text, when(i.kind, now)];
+    }
+    return null;
   }
   window.Voice = { open, close, busy: () => !!box };
 })();
