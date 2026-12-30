@@ -190,8 +190,21 @@
     } finally { URL.revokeObjectURL(src); }
   }
 
+  // ---- a recording goes out, things to add come back
+  async function voice(form) {
+    if (!cloud() || !session) throw new Error('Speaking needs Supabase connected');
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
+    let r;
+    try { r = await fetch(base() + '/functions/v1/voice', { method: 'POST', headers: await auth(), body: form, signal: c.signal }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'That took too long. Try again' : 'Can\u2019t reach it. Check the internet, or that voice is set up'); }
+    finally { clearTimeout(t); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 404 ? 'Voice isn\u2019t set up in Supabase yet' : j.error || 'That didn\u2019t work. Try again');
+    return j;
+  }
+
   window.Store = {
-    ls, put, remove, get, all, sync, signIn, signOut, photoUrl, addPhoto, id,
+    ls, put, remove, get, all, sync, signIn, signOut, photoUrl, addPhoto, voice, id,
     onChange: (f) => listeners.push(f),
     cloud, signedIn: () => !!session,
     status: () => ({ cloud: cloud(), signedIn: !!session, failing, lastOk, waiting: outbox.length, beat: ls.get('beat', '') })

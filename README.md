@@ -33,6 +33,15 @@ Guided Access ends if the iPad restarts. Single App Mode, set up from a Mac with
 
 Open the link, Share > Add to Home Screen, sign in with the same login.
 
+## 5. Speaking to it (optional)
+
+The microphone button records a few seconds, Groq turns it into words, and Claude Haiku works out what to add.
+
+1. Make an API key at console.groq.com, and one at platform.claude.com (that one needs a little credit; set a low monthly limit).
+2. In Supabase: Edge Functions > Secrets. Add `GROQ_API_KEY` and `ANTHROPIC_API_KEY`. Never put these in this repo.
+3. Edge Functions > Deploy a new function > Via Editor. Name it exactly `voice`, replace everything in the editor with `supabase/functions/voice/index.ts`, and deploy.
+4. Open the function's settings and turn off Verify JWT. The function checks your login itself.
+
 ## How it behaves
 
 - **Updates:** push to GitHub. The iPad checks every 15 minutes and reloads itself while idle.

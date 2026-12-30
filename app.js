@@ -112,6 +112,7 @@
   const shop = () => Store.all('shop').map((i) => ({ id: i.id, text: i.data.text, on: !!i.data.done, at: i.data.made || 0 })).sort((a, b) => a.on - b.on || a.at - b.at);
   const temp = () => { const w = Feeds.now(); return w ? w.temp : ''; };
   const offline = () => { const s = Store.status(); return s.cloud && s.signedIn && s.failing && Date.now() - s.lastOk > 90000; };
+  const mic = () => Store.cloud() ? btn('speak', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>', 'mic', ' aria-label="Speak"') : '';
   function monthGrid(first, sel) {
     const d = date(first), lead = (d.getDay() + 6) % 7, m = first.slice(0, 7), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), n = Math.ceil((lead + days) / 7) * 7;
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
@@ -146,7 +147,7 @@
       let a = now.length, b = week.length;
       while (a * 48 + (a < now.length ? 38 : 0) + b * 38 + (b < week.length ? 38 : 0) > room) { if (a * 48 >= b * 38) a--; else b--; }
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span>' + l + '</span>' + (d ? '<span>' + d.hi + '°</span><span>' + d.lo + '°</span><span>' + esc(d.wet || '') + '</span>' : '<span class="g">–</span><span class="g">–</span><span class="g">–</span>'); }, real = key(new Date());
-      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button><div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
+      return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button>' + mic() + '<div class="side"><div><div class="top"><h1 class="clock" data-clock>' + clock() + '</h1><button class="clock" data-act="go" data-to="weather" aria-label="Weather">' + (w ? w.temp : '') + '</button></div><div class="top"><span>' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</span><span class="g">' + (w ? esc(w.word) : '') + '</span></div></div>' +
         (off ? '<p>No internet since ' + clock(new Date(Store.status().lastOk)) + '<br><span class="g">Lists still work and will catch up.</span></p>' : '') +
         '<div class="fore"><span class="s g"></span><span class="s g">High</span><span class="s g">Low</span><span class="s g">Rain or snow</span>' + day('Today', real) + day('Tomorrow', add(real, 1)) + '</div>' +
         '<div><h2 class="s g">Today</h2>' + (now.length ? now.slice(0, a).join('') + (a < now.length ? go('todo', (now.length - a) + ' more today', 'g') : '') : '<p>Nothing today</p>') + '</div>' +
@@ -394,8 +395,8 @@
   async function newer() {
     // When a new version is online, load it, but only while nobody is using the wall.
     try {
-      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
-      if (code !== null && t !== code) { if (isPhone ? document.hidden : W.saver) location.reload(); return; }
+      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'voice.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
+      if (code !== null && t !== code) { if (!Voice.busy() && (isPhone ? document.hidden : W.saver)) location.reload(); return; }
       code = t;
     } catch (e) {}
   }
@@ -414,7 +415,7 @@
     beatMinute();
     if (slept && part() !== 'black' && Date.now() - slept > 3600000 && part() === 'morning') slept = 0;
     const idle = Date.now() - touched, p = part(), limit = p === 'black' || slept ? 60000 : p === 'night' ? 3 * 60000 : 10 * 60000;
-    if (!W.saver && idle > limit) rest();
+    if (Voice.busy()) touched = Date.now(); else if (!W.saver && idle > limit) rest();
     if (full && Date.now() - full > 2 * 60000) full = 0;
     light();
     const night = p === 'night' || p === 'black';
@@ -462,7 +463,7 @@
     waiting = false;
     const m = root.querySelector('main'), y = m && m.dataset.tab === P.tab ? m.scrollTop : 0, keepText = {};
     root.querySelectorAll('form').forEach((f) => { keepText[f.dataset.kind] = [].map.call(f.elements, (e) => e.value); });
-    root.innerHTML = '<div class="phone">' + PHONE[P.tab]() + '<nav>' + TABS.map((t) => btn('tab', t[1], t[0] === P.tab ? 'on' : '', ' data-k="' + t[0] + '"')).join('') + '</nav></div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
+    root.innerHTML = '<div class="phone">' + PHONE[P.tab]() + mic() + '<nav>' + TABS.map((t) => btn('tab', t[1], t[0] === P.tab ? 'on' : '', ' data-k="' + t[0] + '"')).join('') + '</nav></div><input id="file" type="file" accept="image/jpeg,image/png" multiple hidden>';
     const n = root.querySelector('main'); n.dataset.tab = P.tab; n.scrollTop = y;
     root.querySelectorAll('form').forEach((f) => (keepText[f.dataset.kind] || []).forEach((v, i) => { const e = f.elements[i]; if (e && e.tagName !== 'BUTTON' && v) e.value = v; }));
     photos(root);
@@ -516,7 +517,12 @@
     pickphoto(d) { photoKind = d.k; root.querySelector('#file').click(); },
     photo(d, el) { if (el.dataset.sure) Store.remove(d.id); else { el.dataset.sure = 1; el.innerHTML = '<span style="display:grid;place-items:center;height:100%;font-size:16px">Remove?</span>'; } },
     unchannel(d) { const s = Feeds.channels().slice(); s.splice(Number(d.n), 1); Store.put('arena', { slugs: s }, 'arena'); },
-    signout() { Store.signOut(); }
+    signout() { Store.signOut(); },
+    speak() {
+      const s = root.querySelector('#stage');
+      Voice.open({ phone: isPhone, into: isPhone ? document.body : s, before: isPhone ? null : dim, touch() { touched = Date.now(); }, esc, today, add, date, key, near, time, swap, tick, now: clock24,
+        open: () => todays().filter((i) => !i.on).concat(shop().filter((i) => !i.on)), every: (k) => { const e = EVERY.find((x) => x[0] === k); return e && e[1]; } });
+    }
   };
   root.addEventListener('click', (e) => {
     if (!running) return;
