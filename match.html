@@ -46,7 +46,7 @@ body:active .cur{scale:.7}@media(hover:none){.cur{display:none}}@media(prefers-r
 </head>
 <body>
 <h1>Wall color match</h1>
-<p class="note" style="margin:0">The background takes its colors from the picture. These are real pictures from Are.na channels that share images with your board.</p>
+<p class="note" style="margin:0">The background takes its colors from the picture. These are real pictures from the wall’s Are.na channels.</p>
 <p id="load" style="margin-top:20px" role="status">Reading your board</p>
 <div id="all" hidden>
 <div id="time" role="group" aria-label="Time of day"></div>
@@ -107,8 +107,8 @@ function draw(){
 addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b)return;if(b.id==='more'){deal();$('h20').scrollIntoView();return}if(b.dataset.t)S.time=b.dataset.t;else if(b.dataset.w)S.way=+b.dataset.w;else if(b.dataset.p)S.pic=+b.dataset.p;draw()});
 addEventListener('pointermove',(e)=>{$('cur').style.translate=e.clientX+'px '+e.clientY+'px'});
 
-// About 13 requests in all, once per visit. "Another 20" deals again from what was already read.
-const BOARD=WALL.board,LEAST=WALL.smallest||1000,NOT=/nsfw|nude|naked|porn|erotic|sex|fetish|gore/i;
+// Up to 12 requests, once per visit. "Another 20" deals again from what was already read.
+const LEAST=WALL.smallest||1000;
 const get=async(path)=>{let r;try{r=await fetch('https://api.are.na/v3/'+path)}catch(e){throw new Error('no answer')}if(!r.ok)throw new Error('error '+r.status);return r.json()};
 const url=(x)=>typeof x==='string'?x:x&&(x.src_2x||x.src);
 const some=(l,n)=>l.slice().sort(()=>Math.random()-.5).slice(0,n);
@@ -118,23 +118,19 @@ function add(j,from){(j.data||[]).forEach((b)=>{const i=b&&b.image;if(!i)return;
  const src=url(i.medium)||url(i.large)||i.src,tiny=(i.small&&(i.small.src||i.small.src_2x))||src;if(!src||!/^https:/.test(src)||POOL.some((p)=>p.id===b.id))return;
  POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny})})}
 async function start(){
- const say=(t)=>{$('load').textContent=t};let bad='';const by={};
- let j;try{j=await get('channels/'+BOARD+'/contents?per=100')}catch(e){say('Could not read your board: '+e.message+'. Are.na may be busy, try again in a minute.');return}
- const l=some((j.data||[]).filter((b)=>b&&b.image),6);
- for(let n=0;n<l.length;n++){say('Finding connected channels, '+(n+1)+' of '+l.length);
-  try{((await get('blocks/'+l[n].id+'/connections?per=100')).data||[]).map((x)=>(x&&x.channel)||x).forEach((c)=>{if(!c||!c.slug||c.slug===BOARD||c.visibility==='private'||NOT.test(c.title))return;(by[c.slug]=by[c.slug]||{slug:c.slug,title:String(c.title||c.slug),shares:0}).shares++})}catch(e){bad=e.message;break}}
- const top=some(Object.values(by),99).sort((a,b)=>b.shares-a.shares).slice(0,6),n=Object.keys(by).length;
- for(let i=0;i<top.length;i++){say('Reading channels, '+(i+1)+' of '+top.length);try{add(await get('channels/'+top[i].slug+'/contents?per=50'),top[i].title)}catch(e){bad=bad||e.message}}
- const own=!POOL.length;if(own)add(j,'your own board');
+ const say=(t)=>{$('load').textContent=t};let bad='';const top=WALL.boards.map((b)=>({slug:b[0],title:b[1]}));
+ for(let i=0;i<top.length;i++){say('Reading channels, '+(i+1)+' of '+top.length);
+  try{const j=await get('channels/'+top[i].slug+'/contents?per=50'),n=(j.meta&&j.meta.total_pages)||1;add(j,top[i].title);
+   if(n>1)add(await get('channels/'+top[i].slug+'/contents?per=50&page='+(2+Math.floor(Math.random()*(n-1)))),top[i].title)}catch(e){bad=bad||e.message}}
  // Looks at a small copy of each one to get its colors.
  let seen=0;const all=POOL.slice(),todo=all.slice(),read=async()=>{for(let p;(p=todo.shift());){await new Promise((ok)=>{const t=setTimeout(ok,15000),i=new Image();i.crossOrigin='anonymous';i.onload=()=>{try{p.r=Match.pixels(i)}catch(e){}clearTimeout(t);ok()};i.onerror=()=>{clearTimeout(t);ok()};i.src=p.tiny});say('Reading colors, '+(++seen)+' of '+all.length)}};
  await Promise.all([1,2,3,4,5,6].map(read));
  POOL=POOL.filter((p)=>p.r);C.broken=all.length-POOL.length;
- if(!POOL.length){say('No picture could be used. Read '+C.read+': '+C.small+' too small, '+C.broken+' would not open.'+(bad?' Lookup: '+bad+'.':''));return}
+ if(!POOL.length){say('No picture could be used. Read '+C.read+': '+C.small+' too small, '+C.broken+' would not open.'+(bad?' Are.na: '+bad+'.':''));return}
  const dark=POOL.filter((p)=>Match.fits(p.r,'Night')).length;
- say((own?'The lookup of connected channels '+(bad?'failed ('+bad+')':'found nothing')+', so these are from your own board. ':n+' connected channels found, '+top.length+' read. ')+POOL.length+' pictures can be used, and '+dark+' are dark enough for night. Skipped '+C.small+' too small and '+C.broken+' that would not open.');
+ say(POOL.length+' pictures can be used, and '+dark+' are dark enough for night. Skipped '+C.small+' too small and '+C.broken+' that would not open.');
  const cnt={};POOL.forEach((p)=>{cnt[p.from]=(cnt[p.from]||0)+1});
- $('from').innerHTML=(own?[{title:'your own board'}]:top).map((c)=>'<div class="from"><span>'+esc(c.title)+'</span><span>'+(c.shares?c.shares+' shared, ':'')+(cnt[c.title]||0)+' usable</span></div>').join('');
+ $('from').innerHTML=top.map((c)=>'<div class="from"><span>'+esc(c.title)+'</span><span>'+(cnt[c.title]||0)+' usable</span></div>').join('');
  $('all').hidden=false;deal();
 }
 start();

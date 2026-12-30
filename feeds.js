@@ -49,19 +49,13 @@
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
   // ---- Are.na
-  // It follows links the way a person would. For each new picture it takes one image from the board (config.js),
-  // asks which other channels that image is in, and shows something from one of them. Channels that share more
-  // with the board come up more often by themselves, and there is no need to read through everything.
-  const BOARD = C.board || '', NOT = /nsfw|nude|naked|porn|erotic|sex|fetish|gore/i, MINUTE = 60000;
-  const mine = () => (Store.get('arena') || { data: {} }).data, found = () => { const w = Store.get('arena-web'); return (w && w.data.board === BOARD && w.data.top) || []; };
+  // Pictures come straight from the channels listed in config.js, plus any added on the phone.
+  const LIST = (C.boards || []).map((b) => ({ slug: b[0], title: b[1] })), MINUTE = 60000;
+  const mine = () => (Store.get('arena') || { data: {} }).data;
   const name = (s) => s.replace(/-[\w-]{11}$/, '').replace(/-/g, ' ');
-  const own = { slug: BOARD, title: name(BOARD), shares: 0 };
-  const allowed = (c) => (mine().skip || []).indexOf(c.slug) < 0;
-  const added = () => (mine().added || []).map((s) => ({ slug: s, title: name(s), shares: 0 }));
-  // The channels met so far, for the list on the phone.
   function channels() {
-    const seen = {}, l = added().concat(found()).filter((c) => allowed(c) && !seen[c.slug] && (seen[c.slug] = 1));
-    return l.length || !BOARD ? l : [own];
+    const skip = mine().skip || [], seen = {};
+    return LIST.concat((mine().added || []).map((s) => ({ slug: s, title: name(s) }))).filter((c) => skip.indexOf(c.slug) < 0 && !seen[c.slug] && (seen[c.slug] = 1));
   }
   // Every call goes through here, to stay well under the 30 a minute Are.na allows a whole house.
   async function ask(path) {
@@ -74,40 +68,11 @@
     try { return await json('https://api.are.na/v3/' + path, 20000); }
     catch (e) { if (e.status === 429) ls.set('arena.hold', Date.now() + 2 * MINUTE); throw e; }
   }
-  // Remember a channel and how many of the board's images it has turned out to share.
-  function meet(list, id) {
-    const asked = ls.get('arena.asked', []);
-    if (asked.indexOf(id) >= 0) return;
-    ls.set('arena.asked', asked.concat(id).slice(-1000));
-    const by = {}; found().forEach((c) => { by[c.slug] = Object.assign({}, c); });
-    list.forEach((c) => { (by[c.slug] = by[c.slug] || { slug: c.slug, title: String(c.title || name(c.slug)).slice(0, 60), shares: 0 }).shares++; });
-    Store.put('arena-web', { board: BOARD, top: Object.keys(by).map((k) => by[k]).sort((a, b) => b.shares - a.shares).slice(0, 60) }, 'arena-web');
-  }
-  let why = '';
-  async function wander() {
-    if (added().filter(allowed).length && Math.random() < 0.25) return pick(added().filter(allowed));
-    // Skipping quickly: go back to channels already met, which takes one call instead of three.
-    const busy = ls.get('arena.sent', []).filter((x) => x > Date.now() - MINUTE).length > 6, met = found().filter(allowed);
-    if (busy && met.length > 3) return pick(met);
-    // After a refusal, leave it alone for an hour and use the channels already met.
-    if (ls.get('arena.refused', 0) < Date.now() - 60 * MINUTE) try {
-      const n = ls.get('arena.pages.' + BOARD, 1), j = await contents('channels/' + BOARD + '/contents?per=50&page=' + (1 + Math.floor(Math.random() * n)));
-      ls.set('arena.pages.' + BOARD, Math.max(1, (j.meta && j.meta.total_pages) || 1));
-      const blocks = (j.data || []).filter(arenaImage);
-      for (let i = 0; i < 3 && blocks.length; i++) {
-        const b = blocks.splice(Math.floor(Math.random() * blocks.length), 1)[0], r = await ask('blocks/' + b.id + '/connections?per=100');
-        const l = (r.data || []).map((x) => (x && x.channel) || x).filter((c) => c && c.slug && c.slug !== BOARD && c.visibility !== 'private' && !NOT.test(c.title));
-        why = '';
-        if (!l.length) continue;
-        meet(l, b.id);
-        const ok = l.filter(allowed); if (ok.length) return pick(ok);
-      }
-    } catch (e) {
-      why = 'Lookup failed: ' + (e.status || 'no answer');
-      if (e.status === 401 || e.status === 403 || e.status === 404) ls.set('arena.refused', Date.now());
-    }
-    const l = found().filter(allowed);
-    return l.length ? pick(l) : own;
+  // Bigger channels come up more often, but not by so much that small ones never do.
+  function wander() {
+    const l = channels().map((c) => [Math.sqrt(ls.get('arena.pages.' + c.slug, 2)), c]); let r = Math.random() * l.reduce((n, x) => n + x[0], 0);
+    for (const x of l) if ((r -= x[0]) <= 0) return x[1];
+    return l.length ? l[0][1] : null;
   }
   const slug = (t) => { const m = String(t).trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop(); return /^[\w-]+$/.test(m || '') ? m : ''; };
   function arenaImage(b) {
@@ -119,7 +84,8 @@
   // A few tries in the same channel before moving on, since small pictures get skipped.
   let trail = null;
   async function arena(again) {
-    if (!again || !trail) trail = await wander();
+    if (!again || !trail) trail = wander();
+    if (!trail) return null;
     const p = await arenaFrom(trail);
     if (!p) trail = null;
     return p;
@@ -131,7 +97,7 @@
   // Every dark picture that turns up is remembered, so there is always something for the night.
   function dusk(p) { if (p.gif) return; const l = ls.get('arena.dusk', []).filter((x) => x.id !== p.id); l.push(p); ls.set('arena.dusk', l.slice(-150)); }
   function again() {
-    const last = ls.get('shown', []).slice(0, 8).map((p) => p.id), l = ls.get('arena.dusk', []).concat(Store.all('pic').filter((k) => k.data.keep && k.data.pic && k.data.pic.dark && !k.data.pic.gif && /^arena/.test(k.data.pic.id)).map((k) => k.data.pic)).filter((p) => !hidden(p.id)), some = l.filter((p) => last.indexOf(p.id) < 0);
+    const last = ls.get('shown', []).slice(0, 8).map((p) => p.id), from = channels().map((c) => c.slug), l = ls.get('arena.dusk', []).filter((p) => from.indexOf(p.slug) >= 0).concat(Store.all('pic').filter((k) => k.data.keep && k.data.pic && k.data.pic.dark && !k.data.pic.gif && /^arena/.test(k.data.pic.id)).map((k) => k.data.pic)).filter((p) => !hidden(p.id)), some = l.filter((p) => last.indexOf(p.id) < 0);
     return l.length ? pick(some.length ? some : l) : null;
   }
   // Looks at small copies to find a dark one, without loading the big files.
@@ -183,7 +149,7 @@
   const gif = (b) => /gif/i.test(b.image.content_type || '') || /\.gif$/i.test(b.image.filename || '') || /\.gif([?#]|$)/i.test(arenaImage(b).src);
   function made(b, c) {
     const im = arenaImage(b);
-    return { id: 'arena-' + b.id, gif: gif(b), from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
+    return { id: 'arena-' + b.id, slug: c.slug, gif: gif(b), from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
   }
 
   // Loads a picture and shrinks it to the screen, so big files don't fill the iPad's memory.
@@ -252,10 +218,10 @@
   }
   // One short line for the settings page that says what is going on, or what went wrong.
   function status(k) {
-    const n = found().length;
-    return (state[k] || 'Loading') + (state[k] === 'Working' && k === 'arena' ? (n ? ', ' + n + (n === 1 ? ' channel' : ' channels') + ' so far' : ', from your own board') : '') + (why && k === 'arena' ? '. ' + why : '');
+    const n = channels().length;
+    return (state[k] || 'Loading') + (state[k] === 'Working' && k === 'arena' ? ', ' + n + (n === 1 ? ' channel' : ' channels') : '');
   }
   // A bright picture that was loaded before dark never comes up after it.
   function ready(k) { const g = ahead[k]; if (g && isNight(0) && (!g.pic.dark || g.pic.gif)) { g.canvas.width = g.strip.width = 0; ahead[k] = null; prepare(k); } return !!ahead[k]; }
-  window.Feeds = { weather, now, words, next, prepare, ready, nightIs(f) { isNight = f; }, state: status, channels, slug, board: BOARD };
+  window.Feeds = { weather, now, words, next, prepare, ready, nightIs(f) { isNight = f; }, state: status, channels, slug };
 })();
