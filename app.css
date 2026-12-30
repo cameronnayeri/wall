@@ -309,10 +309,14 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 .card .month u{left:calc(50% + 15px);top:3px;width:6px;height:6px}
 .home .mic{left:auto;right:24px;bottom:auto;top:464px;width:72px;height:72px}.home .love{right:108px}
 .home .mic svg{width:32px;height:32px}.home .love.mic svg{width:28px;height:28px}
-.card .month small{font-size:15px;font-weight:600;margin-left:-28px}
 .card .month button{color:var(--ink)}.card .month .out{color:var(--soft);opacity:.6}
 .card .month button{height:46px}
 .card .month b{position:absolute;left:0;right:0;top:0;line-height:28px}
 .card .month .now b{left:50%;right:auto;margin:0 0 0 -15px;width:30px;height:30px;line-height:30px}
 .card .month .xo,.card .month .now .xo{top:31px}
 .card .month u{top:5px}
+/* one or two events: a long name may take more lines */
+.ev.wrap{height:auto;min-height:44px;padding:7px 0;align-items:start;column-gap:0}
+.ev.wrap span,.ev.wrap em{line-height:30px}
+.ev.wrap span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding-right:12px;overflow-wrap:anywhere}
+.ev.l3 span{-webkit-line-clamp:3}.ev.l4 span{-webkit-line-clamp:4}

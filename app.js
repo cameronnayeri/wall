@@ -196,7 +196,7 @@
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => '<span class="g s">' + x + '</span>').join('');
     for (let i = 0; i < 35; i++) {
       const k = add(from, i), n = date(k).getDate();
-      h += '<button data-act="day" data-day="' + k + '" class="' + (k < t ? 'out ' : '') + (k >= t && things('event', k).length ? 'has ' : '') + (k === t ? 'now' : '') + '"><b>' + (n === 1 ? '<small>' + MON[date(k).getMonth()].slice(0, 3) + '</small> ' : '') + n + '</b>' + xo(k) + '<u></u></button>';
+      h += '<button data-act="day" data-day="' + k + '" class="' + (k < t ? 'out ' : '') + (k >= t && things('event', k).length ? 'has ' : '') + (k === t ? 'now' : '') + '"><b>' + n + '</b>' + xo(k) + '<u></u></button>';
     }
     return '<div class="month">' + h + '</div>';
   }
@@ -239,7 +239,7 @@
       const top = (k, more) => '<div class="hd">' + go(PAGE[k], NAME[k] + ' <i>&rsaquo;</i>', 'ttl') + (more > 0 ? go(PAGE[k], more + ' more', 'g left') : '') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + (k === 'shop' ? 'to shopping' : ONE[k]) + '"') + '</div>';
       const list = (x) => '<section>' + top(x.k, x.l.length - x.n) + (x.l.slice(0, x.n).map((i) => item(i)).join('') || '<p class="none">' + (x.k === 'shop' ? 'Nothing to buy' : 'Nothing this week') + '</p>') + '</section>';
       const ev = coming('event'), fit = 4;
-      const row = (i) => { const e = Store.get(i.id), k = e.data.date, d = k === t ? 'Today' : k === add(t, 1) ? 'Tomorrow' : DAY[date(k).getDay()].slice(0, 3) + ' ' + date(k).getDate(); return btn('edit', '<em>' + d + '</em><span>' + esc(i.text) + '</span><em class="r">' + (time(e.data.time) || '') + '</em>', 'ev', ' data-id="' + esc(i.id) + '"'); };
+      const row = (i) => { const e = Store.get(i.id), k = e.data.date, d = k === t ? 'Today' : k === add(t, 1) ? 'Tomorrow' : DAY[date(k).getDay()].slice(0, 3) + ' ' + date(k).getDate(); return btn('edit', '<em>' + d + '</em><span>' + esc(i.text) + '</span><em class="r">' + (time(e.data.time) || '') + '</em>', 'ev' + (ev.length < 3 ? ' wrap' + (ev.length === 1 ? ' l4' : ev.some((x) => x.text.length < 23) ? ' l3' : '') : ''), ' data-id="' + esc(i.id) + '"'); };
       const day = (l, k) => { const d = w && w.days.find((x) => x.date === k); return '<span><b>' + l + '</b>' + (d ? '<span class="hl">' + deg(d.hi) + '<span class="g">' + deg(d.lo) + '</span></span><span class="g">' + esc(d.wet || 'Dry') + '</span>' : '<span class="hl g">–</span>') + '</span>'; };
       return '<div class="home"><button class="pic" data-act="full" aria-label="See this picture whole"></button><button class="love mic" hidden></button>' + skip('mic') +
         '<div class="side"><div class="card time"><div><h1 class="clock" data-clock>' + clock() + '</h1><p class="date">' + DAY[date(t).getDay()] + ', ' + MON[date(t).getMonth()] + ' ' + date(t).getDate() + ' &nbsp;' + xo(t) + '</p>' + (offline() ? '<p class="off g">No internet. Lists still work.</p>' : '') + '</div>' + go('settings', GEAR, 'ic') + mic().replace('class="mic"', 'class="ic talk"') + '</div>' +
