@@ -56,5 +56,5 @@ It can add, change, delete, check off and show things. When `index.ts` changes h
 
 ## Where things come from
 
-Weather: Open-Meteo. Art: the Met's open collection, public-domain works only, picked at random from the subjects in `THEMES` in `feeds.js`, leaving out its famous works. Finds: Are.na, from the public channels listed on a phone under More.
+Weather: Open-Meteo. Pictures: Are.na. The wall reads the board named in `config.js`, finds the public channels its images also sit in, and shows pictures from the 40 that share the most. It checks again every three days. Pictures with a side under `smallest` pixels are skipped.
 The font is Switzer, by Indian Type Foundry.

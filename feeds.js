@@ -1,4 +1,4 @@
-// Weather from Open-Meteo, art from the Met, finds from Are.na. No keys needed.
+// Weather from Open-Meteo and pictures from Are.na. No keys needed.
 (function () {
   const C = window.WALL || {}, ls = Store.ls;
   const json = async (u, ms) => {
@@ -48,52 +48,63 @@
   const hidden = (id) => { const p = Store.get('pic-' + id); return !!(p && p.data.hide); };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-  // ---- the Met: odd corners of the collection, never the famous things.
-  // Each line is a search: words, then the department (6 Asian, 9 drawings and prints, 19 photographs, 14 Islamic,
-  // 18 instruments, 12 sculpture and decorative arts, 4 armor, 5 Oceania, Africa and the Americas, 1 American, 8 costume).
-  const THEMES = [
-    ['alphabet letters', 9], ['typography', 9], ['trade card', 9], ['poster', 9], ['ornament grotesque', 9], ['lace pattern book', 9], ['fireworks', 9], ['anatomy', 9],
-    ['skeleton', 9], ['monster', 9], ['perspective geometry', 9], ['costume design', 9], ['wallpaper', 9], ['textile design', 9], ['playing cards', 9], ['valentine', 9], ['map', 9], ['machine', 9], ['insects', 9],
-    ['netsuke', 6], ['inro', 6], ['kimono', 6], ['ghost', 6], ['textile', 6], ['Noh mask', 6], ['tea bowl', 6], ['album of birds', 6], ['frog', 6], ['Korea', 6], ['robe', 6], ['surimono', 6], ['stencil', 6],
-    ['calligraphy', 14], ['tile', 14], ['carpet', 14], ['ceramic bowl inscription', 14], ['astrolabe', 14],
-    ['cyanotype', 19], ['x-ray', 19], ['botanical', 19], ['moon', 19], ['street', 19], ['interior', 19], ['motion study', 19], ['machine', 19], ['clouds', 19],
-    ['helmet', 4], ['clock', 12], ['automaton', 12], ['chair', 12], ['textile sample', 12], ['glass', 12], ['snuffbox', 12], ['quilt', 1], ['weathervane', 1], ['chair', 1], ['glass vase', 1],
-    ['mask', 5], ['textile', 5], ['feather', 5], ['gold ornament', 5], ['guitar', 18], ['harp', 18], ['shoes', 8], ['hat', 8]
-  ];
-  const FAMOUS = /van gogh|monet|manet\b|renoir|degas|c[ée]zanne|rembrandt|vermeer|gauguin|seurat|toulouse|picasso|matisse|klimt|botticelli|leonardo|michelangelo|raphael|raffaello|caravaggio|el greco|vel[áa]zquez|turner|sargent|whistler|homer|cassatt|leutze|hokusai|hiroshige|d[üu]rer|goya|bruegel|warhol|hopper|o.keeffe/i;
-  const DULL = /fragment|sherd|\bcoin\b|scarab|\bbead\b|\bseal\b|manuscript leaf|title page|frontispiece|portrait of|virgin|crucifi|\bbutton\b/i;
-  async function metIds(t) {
-    const k = 'theme.' + t.join('.'), old = ls.get(k, null);
-    if (old && Date.now() - old.at < 30 * 864e5) return old.ids;
-    try {
-      const j = await json('https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&q=' + encodeURIComponent(t[0]) + '&departmentId=' + t[1] + '&dateBegin=-3000&dateEnd=1929&limit=250');
-      ls.set(k, { at: Date.now(), ids: j.objectIDs || [] });
-      return j.objectIDs || [];
-    } catch (e) { if (old) return old.ids; throw e; }
-  }
-  async function met() {
-    const seen = ls.get('met.seen', []), last = ls.get('met.themes', []);
-    // A different subject each time, and never the same thing twice until thousands have gone by.
-    for (let n = 0; n < 6; n++) {
-      const t = pick(THEMES.filter((x) => last.indexOf(x.join('.')) < 0));
-      last.push(t.join('.')); ls.set('met.themes', last.slice(-30));
-      const ids = (await metIds(t)).filter((i) => seen.indexOf(i) < 0 && !hidden('met-' + i));
-      for (let m = 0; m < 8 && ids.length; m++) {
-        const i = ids.splice(Math.floor(Math.random() * ids.length), 1)[0];
-        const o = await json('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + i).catch(() => null);
-        if (!o) continue;
-        seen.push(i); ls.set('met.seen', seen.slice(-4000));
-        if (!o.isPublicDomain || !o.primaryImage || !o.primaryImageSmall || o.isHighlight || FAMOUS.test(o.artistDisplayName) || DULL.test(o.title + ' ' + o.objectName)) continue;
-        return { id: 'met-' + i, from: 'The Met', src: o.primaryImage, small: o.primaryImageSmall, artist: o.artistDisplayName || o.culture || '', title: o.title, made: o.objectDate, medium: o.medium };
-      }
-    }
-    return null;
-  }
-
   // ---- Are.na
-  // A few to start with. Add and remove them on a phone, under More.
-  const START = ['utopian-scholastic', 'packaging-cfvkhoiclz8', 'objects-fsymtckymqo', 'furniture-objects-ynmc18dyhak', 'collection-shapes-objects-and-spaces'];
-  const channels = () => { const c = Store.get('arena'); return (c && c.data.slugs) || START; };
+  // It starts from one board (config.js). Every image there also sits in other people's channels, so the wall
+  // looks those up, counts how many of the board's images each channel shares, and shows pictures from the top ones.
+  const BOARD = C.board || '', TOP = 40, NOT = /nsfw|nude|naked|porn|erotic|sex|fetish|gore/i;
+  const mine = () => (Store.get('arena') || { data: {} }).data, web = () => { const w = Store.get('arena-web'); return w && w.data.board === BOARD ? w.data : null; };
+  function channels() {
+    const skip = mine().skip || [], w = web(), seen = {};
+    const l = (mine().added || []).map((s) => ({ slug: s, title: name(s), shares: 0 })).concat(w ? w.top : []).filter((c) => skip.indexOf(c.slug) < 0 && !seen[c.slug] && (seen[c.slug] = 1));
+    return l.length || !BOARD ? l : [{ slug: BOARD, title: name(BOARD), shares: 0 }];
+  }
+  const name = (s) => s.replace(/-[\w-]{11}$/, '').replace(/-/g, ' ');
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // Are.na allows 30 requests a minute without a login, so this takes its time and leaves room for the pictures.
+  let scanning = false, note = '';
+  async function scan() {
+    const w = web();
+    if (scanning || !BOARD || (w && w.done && Date.now() - w.at < 3 * 864e5) || Date.now() - ls.get('scan.failed', 0) < 10 * 60000) return;
+    scanning = true;
+    try {
+      let s = ls.get('scan', null);
+      if (!s || s.board !== BOARD) {
+        s = { board: BOARD, ids: [], at: 0, tally: {} };
+        for (let p = 1; p <= 10; p++) {
+          const j = await json('https://api.are.na/v3/channels/' + BOARD + '/contents?per=100&page=' + p), l = j.data || [];
+          l.forEach((b) => { if (arenaImage(b)) s.ids.push(b.id); });
+          if (!(j.meta && j.meta.has_more_pages) && !(j.meta && p < j.meta.total_pages)) break;
+          await wait(3000);
+        }
+        s.ids.sort(() => Math.random() - 0.5); s.ids = s.ids.slice(0, 300);
+        if (!s.ids.length) throw new Error('empty board');
+        ls.set('scan', s);
+      }
+      let bad = 0;
+      const save = (done) => {
+        const top = Object.keys(s.tally).map((k) => Object.assign({ slug: k }, s.tally[k])).sort((a, b) => b.shares - a.shares || b.size - a.size).slice(0, TOP);
+        if (top.length) Store.put('arena-web', { board: BOARD, top, done, at: Date.now() }, 'arena-web');
+      };
+      while (s.at < s.ids.length) {
+        note = 'Reading your board, ' + s.at + ' of ' + s.ids.length;
+        await wait(3000);
+        try {
+          const j = await json('https://api.are.na/v3/blocks/' + s.ids[s.at] + '/connections?per=100');
+          (j.data || []).forEach((c) => {
+            if (!c || !c.slug || c.slug === BOARD || c.visibility === 'private' || NOT.test(c.title)) return;
+            const n = c.counts || {}, t = s.tally[c.slug] = s.tally[c.slug] || { title: String(c.title || name(c.slug)).slice(0, 80), size: n.contents || n.blocks || 0, shares: 0 };
+            t.shares++;
+          });
+          bad = 0;
+        } catch (e) { if (++bad < 3) { await wait(20000); continue; } if (bad > 8) throw e; }
+        s.at++; ls.set('scan', s);
+        // Show something early, then again at the end.
+        if (s.at === 20) save(false);
+      }
+      save(true); ls.del('scan');
+    } catch (e) { ls.set('scan.failed', Date.now()); }
+    note = ''; scanning = false;
+  }
   const slug = (t) => { const m = String(t).trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop(); return /^[\w-]+$/.test(m || '') ? m : ''; };
   function arenaImage(b) {
     const i = b && b.image;
@@ -101,35 +112,31 @@
     const u = (x) => typeof x === 'string' ? x : x && (x.src_2x || x.src || x.url), src = u(i.original) || i.src || u(i.large) || u(i.display);
     return src && { src, small: u(i.medium) || u(i.display) || u(i.small) || src };
   }
+  // Channels that share more with the board come up more often.
+  function deal(l) {
+    return l.map((c) => [Math.pow(Math.random(), 1 / Math.sqrt(1 + c.shares)), c]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  }
   async function arena() {
-    const all = channels().slice().sort(() => Math.random() - 0.5);
     let err = null;
-    for (const s of all.slice(0, 4)) try { const p = await arenaFrom(s); if (p) return p; } catch (e) { err = e; }
+    for (const c of deal(channels()).slice(0, 4)) try { const p = await arenaFrom(c); if (p) return p; } catch (e) { err = e; }
     if (err) throw err;
     return null;
   }
-  async function arenaFrom(s) {
-    const n = ls.get('arena.pages.' + s, 1), page = 1 + Math.floor(Math.random() * n);
-    let list, pages = 1;
-    try {
-      const j = await json('https://api.are.na/v3/channels/' + s + '/contents?per=50&page=' + page);
-      list = j.data || []; pages = (j.meta && j.meta.total_pages) || 1;
-    } catch (e) {
-      const j = await json('https://api.are.na/v2/channels/' + s + '/contents?per=50&page=' + page);
-      list = j.contents || []; pages = list.length === 50 ? page + 1 : page;
-    }
-    ls.set('arena.pages.' + s, Math.max(1, pages));
+  async function arenaFrom(c) {
+    const s = c.slug, n = ls.get('arena.pages.' + s, 1), page = 1 + Math.floor(Math.random() * n);
+    const j = await json('https://api.are.na/v3/channels/' + s + '/contents?per=50&page=' + page), list = j.data || [];
+    ls.set('arena.pages.' + s, Math.max(1, Math.min(200, (j.meta && j.meta.total_pages) || 1)));
     const seen = ls.get('arena.seen', []);
-    let ok = list.filter((b) => arenaImage(b) && !hidden('arena-' + b.id));
+    let ok = list.filter((b) => arenaImage(b) && !hidden('arena-' + b.id) && !small(b.image));
     const fresh = ok.filter((b) => seen.indexOf(b.id) < 0);
     if (fresh.length) ok = fresh;
     if (!ok.length) return null;
-    const b = pick(ok); seen.push(b.id); ls.set('arena.seen', seen.slice(-800));
+    const b = pick(ok); seen.push(b.id); ls.set('arena.seen', seen.slice(-3000));
     const im = arenaImage(b);
-    return { id: 'arena-' + b.id, from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: s.replace(/-[\w]{11}$/, '').replace(/-/g, ' ') };
+    return { id: 'arena-' + b.id, from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
   }
 
-  // Loads a picture and shrinks it to the screen, so the big museum files don't fill the iPad's memory.
+  // Loads a picture and shrinks it to the screen, so big files don't fill the iPad's memory.
   function load(src, ms) {
     return new Promise((ok, no) => {
       const i = new Image(), t = setTimeout(() => { i.src = ''; no(new Error('slow')); }, ms);
@@ -140,7 +147,9 @@
     });
   }
   // Screen pixels each spot needs: the whole picture on the idle screen, and the tall strip on Home.
-  const SPOT = { met: [1824, 2020], arena: [1216, 2020] }, STRIP = [800, 2732], STRETCH = 1.3;
+  const SPOT = [1824, 2020], STRIP = [800, 2732], STRETCH = 1.3;
+  // Nothing smaller than this on its short side, in pixels. Set in config.js.
+  const LEAST = C.smallest || 1000, small = (i) => !!(i && i.width && i.height && Math.min(i.width, i.height) < LEAST);
   function draw(i, w, h, sx, sy, sw, sh) {
     const c = document.createElement('canvas'), g = c.getContext('2d');
     c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
@@ -148,9 +157,9 @@
     return c;
   }
   // Always from the full-size file. Gives nothing back when that file is too small to look sharp.
-  async function canvas(p, kind) {
-    const i = await load(p.src, 60000), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[kind][0] / w, SPOT[kind][1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
-    if (fit > STRETCH) { i.src = ''; return null; }
+  async function canvas(p) {
+    const i = await load(p.src, 60000), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
+    if (Math.min(w, h) < LEAST) { i.src = ''; return null; }
     const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null };
     // Only sharp pictures that are not too wide get cropped.
     if (fill <= STRETCH && w / h <= 1.5) { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
@@ -160,13 +169,13 @@
 
   // One picture is always loaded ahead, so changes are instant.
   const ahead = {}, loading = {};
-  async function fetchOne(kind) {
-    const kept = Store.all('pic').filter((p) => p.data.keep && p.data.pic && (p.data.pic.id.indexOf('arena') === 0) === (kind === 'arena'));
+  async function fetchOne() {
+    const kept = Store.all('pic').filter((p) => p.data.keep && p.data.pic && p.data.pic.id.indexOf('arena') === 0);
     let err = null;
-    for (let n = 0; n < 5; n++) {
-      const p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await (kind === 'arena' ? arena() : met());
+    for (let n = 0; n < 10; n++) {
+      const p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await arena();
       if (!p) break;
-      try { const c = await canvas(p, kind); if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
+      try { const c = await canvas(p); if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
     }
     if (err) throw err;
     return null;
@@ -179,10 +188,10 @@
   const state = {}, tried = {};
   function prepare(kind) {
     if (ahead[kind] || loading[kind] || Date.now() - (tried[kind] || 0) < 60000) return;
-    loading[kind] = fetchOne(kind).then((g) => {
+    loading[kind] = fetchOne().then((g) => {
       ahead[kind] = g; state[kind] = g ? 'Working' : 'Nothing found yet';
       if (!g) tried[kind] = Date.now();
     }, () => { state[kind] = 'Can\u2019t reach it'; tried[kind] = Date.now(); }).then(() => { loading[kind] = null; if (ahead[kind]) App.pictureReady(kind); });
   }
-  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: (k) => state[k] || 'Loading', channels, slug };
+  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: (k) => note || (state[k] || 'Loading') + (state[k] === 'Working' ? ', ' + channels().length + ' channels' : ''), channels, scan, slug, board: BOARD };
 })();

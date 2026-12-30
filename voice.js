@@ -108,7 +108,7 @@
       if (kind === 'event') { if (!day) return null; d.date = day; d.time = clock; }
       if (kind === 'reminder') { d.next = day || t; d.every = H.every(a.every) ? a.every : 'once'; }
       if (kind === 'note') d.at = Date.now();
-      const id = Store.put(kind, d); undo.push(() => Store.remove(id));
+      const id = Store.put(kind, d); H.fresh(id); undo.push(() => Store.remove(id));
       return ['Added ' + KIND[kind].toLowerCase(), text, when(kind, d)];
     }
     // Everything else is about something already there.
