@@ -1,9 +1,9 @@
 // Weather from Open-Meteo and pictures from Are.na. No keys needed.
 (function () {
   const C = window.WALL || {}, ls = Store.ls;
-  const json = async (u, ms) => {
+  const json = async (u, ms, look) => {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms || 15000);
-    try { const r = await fetch(u, { signal: stop.signal }); if (!r.ok) throw new Error(r.status + ' ' + u); return await r.json(); } finally { clearTimeout(t); }
+    try { const r = await fetch(u, { signal: stop.signal }); if (look) look(r); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + u), { status: r.status }); return await r.json(); } finally { clearTimeout(t); }
   };
 
   // ---- weather
@@ -49,61 +49,62 @@
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
   // ---- Are.na
-  // It starts from one board (config.js). Every image there also sits in other people's channels, so the wall
-  // looks those up, counts how many of the board's images each channel shares, and shows pictures from the top ones.
-  const BOARD = C.board || '', TOP = 40, NOT = /nsfw|nude|naked|porn|erotic|sex|fetish|gore/i;
-  const mine = () => (Store.get('arena') || { data: {} }).data, web = () => { const w = Store.get('arena-web'); return w && w.data.board === BOARD ? w.data : null; };
-  function channels() {
-    const skip = mine().skip || [], w = web(), seen = {};
-    const l = (mine().added || []).map((s) => ({ slug: s, title: name(s), shares: 0 })).concat(w ? w.top : []).filter((c) => skip.indexOf(c.slug) < 0 && !seen[c.slug] && (seen[c.slug] = 1));
-    return l.length || !BOARD ? l : [{ slug: BOARD, title: name(BOARD), shares: 0 }];
-  }
+  // It follows links the way a person would. For each new picture it takes one image from the board (config.js),
+  // asks which other channels that image is in, and shows something from one of them. Channels that share more
+  // with the board come up more often by themselves, and there is no need to read through everything.
+  const BOARD = C.board || '', NOT = /nsfw|nude|naked|porn|erotic|sex|fetish|gore/i, MINUTE = 60000;
+  const mine = () => (Store.get('arena') || { data: {} }).data, found = () => { const w = Store.get('arena-web'); return (w && w.data.board === BOARD && w.data.top) || []; };
   const name = (s) => s.replace(/-[\w-]{11}$/, '').replace(/-/g, ' ');
-  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  // Are.na allows 30 requests a minute without a login, so this takes its time and leaves room for the pictures.
-  let scanning = false, note = '';
-  async function scan() {
-    const w = web();
-    if (scanning || !BOARD || (w && w.done && Date.now() - w.at < 3 * 864e5) || Date.now() - ls.get('scan.failed', 0) < 10 * 60000) return;
-    scanning = true;
-    try {
-      let s = ls.get('scan', null);
-      if (!s || s.board !== BOARD) {
-        s = { board: BOARD, ids: [], at: 0, tally: {} };
-        for (let p = 1; p <= 10; p++) {
-          const j = await json('https://api.are.na/v3/channels/' + BOARD + '/contents?per=100&page=' + p), l = j.data || [];
-          l.forEach((b) => { if (arenaImage(b)) s.ids.push(b.id); });
-          if (!(j.meta && j.meta.has_more_pages) && !(j.meta && p < j.meta.total_pages)) break;
-          await wait(3000);
-        }
-        s.ids.sort(() => Math.random() - 0.5); s.ids = s.ids.slice(0, 300);
-        if (!s.ids.length) throw new Error('empty board');
-        ls.set('scan', s);
+  const own = { slug: BOARD, title: name(BOARD), shares: 0 };
+  const allowed = (c) => (mine().skip || []).indexOf(c.slug) < 0;
+  const added = () => (mine().added || []).map((s) => ({ slug: s, title: name(s), shares: 0 }));
+  // The channels met so far, for the list on the phone.
+  function channels() {
+    const seen = {}, l = added().concat(found()).filter((c) => allowed(c) && !seen[c.slug] && (seen[c.slug] = 1));
+    return l.length || !BOARD ? l : [own];
+  }
+  // Every call goes through here, to stay well under the 30 a minute Are.na allows a whole house.
+  async function ask(path) {
+    for (;;) {
+      const t = Date.now(), sent = ls.get('arena.sent', []).filter((x) => x > t - MINUTE && x <= t), hold = ls.get('arena.hold', 0) - t;
+      const ms = hold > 0 && hold <= 5 * MINUTE ? hold : sent.length >= 12 ? sent[0] + MINUTE - t : 0;
+      if (ms <= 0) { ls.set('arena.sent', sent.concat(t)); break; }
+      await new Promise((ok) => setTimeout(ok, ms + 50));
+    }
+    try { return await json('https://api.are.na/v3/' + path, 20000); }
+    catch (e) { if (e.status === 429) ls.set('arena.hold', Date.now() + 2 * MINUTE); throw e; }
+  }
+  // Remember a channel and how many of the board's images it has turned out to share.
+  function meet(list, id) {
+    const asked = ls.get('arena.asked', []);
+    if (asked.indexOf(id) >= 0) return;
+    ls.set('arena.asked', asked.concat(id).slice(-1000));
+    const by = {}; found().forEach((c) => { by[c.slug] = Object.assign({}, c); });
+    list.forEach((c) => { (by[c.slug] = by[c.slug] || { slug: c.slug, title: String(c.title || name(c.slug)).slice(0, 60), shares: 0 }).shares++; });
+    Store.put('arena-web', { board: BOARD, top: Object.keys(by).map((k) => by[k]).sort((a, b) => b.shares - a.shares).slice(0, 60) }, 'arena-web');
+  }
+  let why = '';
+  async function wander() {
+    if (added().filter(allowed).length && Math.random() < 0.25) return pick(added().filter(allowed));
+    // After a refusal, leave it alone for an hour and use the channels already met.
+    if (ls.get('arena.refused', 0) < Date.now() - 60 * MINUTE) try {
+      const n = ls.get('arena.pages.' + BOARD, 1), j = await contents('channels/' + BOARD + '/contents?per=50&page=' + (1 + Math.floor(Math.random() * n)));
+      ls.set('arena.pages.' + BOARD, Math.max(1, (j.meta && j.meta.total_pages) || 1));
+      const blocks = (j.data || []).filter(arenaImage);
+      for (let i = 0; i < 3 && blocks.length; i++) {
+        const b = blocks.splice(Math.floor(Math.random() * blocks.length), 1)[0], r = await ask('blocks/' + b.id + '/connections?per=100');
+        const l = (r.data || []).map((x) => (x && x.channel) || x).filter((c) => c && c.slug && c.slug !== BOARD && c.visibility !== 'private' && !NOT.test(c.title));
+        why = '';
+        if (!l.length) continue;
+        meet(l, b.id);
+        const ok = l.filter(allowed); if (ok.length) return pick(ok);
       }
-      let bad = 0;
-      const save = (done) => {
-        const top = Object.keys(s.tally).map((k) => Object.assign({ slug: k }, s.tally[k])).sort((a, b) => b.shares - a.shares || b.size - a.size).slice(0, TOP);
-        if (top.length) Store.put('arena-web', { board: BOARD, top, done, at: Date.now() }, 'arena-web');
-      };
-      while (s.at < s.ids.length) {
-        note = 'Reading your board, ' + s.at + ' of ' + s.ids.length;
-        await wait(3000);
-        try {
-          const j = await json('https://api.are.na/v3/blocks/' + s.ids[s.at] + '/connections?per=100');
-          (j.data || []).forEach((c) => {
-            if (!c || !c.slug || c.slug === BOARD || c.visibility === 'private' || NOT.test(c.title)) return;
-            const n = c.counts || {}, t = s.tally[c.slug] = s.tally[c.slug] || { title: String(c.title || name(c.slug)).slice(0, 80), size: n.contents || n.blocks || 0, shares: 0 };
-            t.shares++;
-          });
-          bad = 0;
-        } catch (e) { if (++bad < 3) { await wait(20000); continue; } if (bad > 8) throw e; }
-        s.at++; ls.set('scan', s);
-        // Show something early, then again at the end.
-        if (s.at === 20) save(false);
-      }
-      save(true); ls.del('scan');
-    } catch (e) { ls.set('scan.failed', Date.now()); }
-    note = ''; scanning = false;
+    } catch (e) {
+      why = 'Lookup failed: ' + (e.status || 'no answer');
+      if (e.status === 401 || e.status === 403 || e.status === 404) ls.set('arena.refused', Date.now());
+    }
+    const l = found().filter(allowed);
+    return l.length ? pick(l) : own;
   }
   const slug = (t) => { const m = String(t).trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop(); return /^[\w-]+$/.test(m || '') ? m : ''; };
   function arenaImage(b) {
@@ -112,19 +113,27 @@
     const u = (x) => typeof x === 'string' ? x : x && (x.src_2x || x.src || x.url), src = u(i.original) || i.src || u(i.large) || u(i.display);
     return src && { src, small: u(i.medium) || u(i.display) || u(i.small) || src };
   }
-  // Channels that share more with the board come up more often.
-  function deal(l) {
-    return l.map((c) => [Math.pow(Math.random(), 1 / Math.sqrt(1 + c.shares)), c]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  // A few tries in the same channel before moving on, since small pictures get skipped.
+  let trail = null;
+  async function arena(again) {
+    if (!again || !trail) trail = await wander();
+    const p = await arenaFrom(trail);
+    if (!p) trail = null;
+    return p;
   }
-  async function arena() {
-    let err = null;
-    for (const c of deal(channels()).slice(0, 4)) try { const p = await arenaFrom(c); if (p) return p; } catch (e) { err = e; }
-    if (err) throw err;
-    return null;
+  // Pages just read are used again for ten minutes, so a few tries in a row cost one call.
+  let pages = [];
+  async function contents(path) {
+    pages = pages.filter((p) => Date.now() - p.at < 10 * MINUTE).slice(-6);
+    const had = pages.find((p) => p.path === path);
+    if (had) return had.j;
+    const j = await ask(path);
+    pages.push({ path, j, at: Date.now() });
+    return j;
   }
   async function arenaFrom(c) {
     const s = c.slug, n = ls.get('arena.pages.' + s, 1), page = 1 + Math.floor(Math.random() * n);
-    const j = await json('https://api.are.na/v3/channels/' + s + '/contents?per=50&page=' + page), list = j.data || [];
+    const j = await contents('channels/' + s + '/contents?per=50&page=' + page), list = j.data || [];
     ls.set('arena.pages.' + s, Math.max(1, Math.min(200, (j.meta && j.meta.total_pages) || 1)));
     const seen = ls.get('arena.seen', []);
     let ok = list.filter((b) => arenaImage(b) && !hidden('arena-' + b.id) && !small(b.image));
@@ -172,9 +181,11 @@
   async function fetchOne() {
     const kept = Store.all('pic').filter((p) => p.data.keep && p.data.pic && p.data.pic.id.indexOf('arena') === 0);
     let err = null;
-    for (let n = 0; n < 10; n++) {
-      const p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await arena();
-      if (!p) break;
+    for (let n = 0; n < 9; n++) {
+      let p = null;
+      try { p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await arena(n % 3); }
+      catch (e) { if (e.status === 429 || n > 3) throw e; trail = null; err = e; }
+      if (!p) continue;
       try { const c = await canvas(p); if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
     }
     if (err) throw err;
@@ -191,7 +202,12 @@
     loading[kind] = fetchOne().then((g) => {
       ahead[kind] = g; state[kind] = g ? 'Working' : 'Nothing found yet';
       if (!g) tried[kind] = Date.now();
-    }, () => { state[kind] = 'Can\u2019t reach it'; tried[kind] = Date.now(); }).then(() => { loading[kind] = null; if (ahead[kind]) App.pictureReady(kind); });
+    }, (e) => { state[kind] = 'Can\u2019t reach it' + (e && e.status ? ', error ' + e.status : ''); tried[kind] = Date.now(); }).then(() => { loading[kind] = null; if (ahead[kind]) App.pictureReady(kind); });
   }
-  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: (k) => note || (state[k] || 'Loading') + (state[k] === 'Working' ? ', ' + channels().length + ' channels' : ''), channels, scan, slug, board: BOARD };
+  // One short line for the settings page that says what is going on, or what went wrong.
+  function status(k) {
+    const n = found().length;
+    return (state[k] || 'Loading') + (state[k] === 'Working' && k === 'arena' ? (n ? ', ' + n + (n === 1 ? ' channel' : ' channels') + ' so far' : ', from your own board') : '') + (why && k === 'arena' ? '. ' + why : '');
+  }
+  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: status, channels, slug, board: BOARD };
 })();

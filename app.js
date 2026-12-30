@@ -415,7 +415,7 @@
     if (!still) requestAnimationFrame(loop);
   }
 
-  const wantPictures = () => { if (!conf().off.arena) { Feeds.scan(); if (Feeds.channels().length) Feeds.prepare('arena'); } };
+  const wantPictures = () => { if (!conf().off.arena) { if (Feeds.channels().length) Feeds.prepare('arena'); } };
   async function change(only) {
     if (changing) return;
     changing = true;
@@ -518,7 +518,7 @@
       const c = Feeds.channels(), s = Store.status(), n = Store.all('note').sort((a, b) => b.data.at - a.data.at), ph = Store.all('photo').sort((a, b) => b.edited_at - a.edited_at).slice(0, 30), msg = P.msg ? '<p class="msg" role="status">' + esc(P.msg) + '</p>' : '';
       return phoneTop('More') + '<main><h2 style="margin-top:0">Notes on the wall</h2>' + n.map((i) => item({ id: i.id, text: i.data.text }, true)).join('') + form('note', 'Leave a note', 'There is soup in the fridge', '') +
         '<h2>Photos on the wall</h2>' + btn('pickphoto', 'Add memories', 'go', ' data-k="memory"') + btn('pickphoto', 'Add a photo booth strip', 'go', ' data-k="booth"') + '<p class="msg">For a strip, pick one photo of the whole strip, or its four frames in order.</p>' + msg + '<div class="shots" style="margin-top:16px">' + ph.map((p) => btn('photo', '<img alt="" data-photo="' + p.id + '">', '', ' data-id="' + p.id + '" aria-label="Remove this photo"')).join('') + '</div>' +
-        '<h2>Are.na</h2><p class="msg">' + (Feeds.board ? 'Channels that share images with your board, most shared first. The wall looks for new ones every few days.' : 'Channels the wall shows pictures from.') + '</p>' + c.map((i) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.title) + '</span>' + (i.shares ? '<span class="g">' + i.shares + '</span>' : '') + btn('unchannel', 'Remove', 'x', ' data-id="' + esc(i.slug) + '"') + '</div>').join('') + form('arena', 'Add a channel by its link', 'are.na/name/channel', '') +
+        '<h2>Are.na</h2><p class="msg">' + (Feeds.board ? 'Channels that share images with your board. The list grows as the wall finds them.' : 'Channels the wall shows pictures from.') + '</p>' + c.map((i) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.title) + '</span>' + (i.shares ? '<span class="g">' + i.shares + '</span>' : '') + btn('unchannel', 'Remove', 'x', ' data-id="' + esc(i.slug) + '"') + '</div>').join('') + form('arena', 'Add a channel by its link', 'are.na/name/channel', '') +
         '<h2>Background</h2>' + btn('look', conf().look === 'black' ? 'Black' : 'Sky', 'go') + (conf().look === 'black' ? '' : btn('play', 'Play the day', 'go')) + '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
     }
   };
