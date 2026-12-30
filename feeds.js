@@ -9,10 +9,12 @@
   // ---- weather
   const words = (c) => c === 0 ? 'Clear' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
   const wet = (c) => (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Snow' : c >= 95 ? 'Storms' : c >= 51 ? 'Rain' : '';
-  // The chance, then how much: "70%, 0.3 in" or "80%, 2 in snow".
+  // The chance, how much, and of what: "70%, 0.3 in rain" or "80%, 2 in snow". Nothing expected is "Dry".
   function fall(d, i) {
-    const at = (k) => (d[k] && d[k][i]) || 0, snow = at('snowfall_sum'), rain = at('precipitation_sum'), n = (v) => (v < 1 ? v.toFixed(1) : String(Math.round(v))) + ' in';
-    return at('precipitation_probability_max') + '%' + (snow >= 0.1 ? ', ' + n(snow) + ' snow' : rain >= 0.05 ? ', ' + rain.toFixed(1) + ' in' : '');
+    const at = (k) => (d[k] && d[k][i]) || 0, snow = at('snowfall_sum'), rain = at('precipitation_sum'), n = (v) => (v < 1 ? v.toFixed(1) : String(Math.round(v))) + ' in ', p = at('precipitation_probability_max') + '%';
+    if (snow >= 0.1) return p + ', ' + n(snow) + 'snow';
+    if (rain >= 0.05) return p + ', ' + rain.toFixed(1) + ' in rain';
+    return p === '0%' ? 'Dry' : p + (wet(at('weather_code')) === 'Snow' || (d.temperature_2m_max && at('temperature_2m_max') <= 33) ? ' snow' : ' rain');
   }
   async function weather() {
     const old = ls.get('weather', null);
