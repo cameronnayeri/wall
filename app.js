@@ -40,6 +40,8 @@
     d.off = Object.assign({ note: true, count: true }, d.off);
     return Object.assign({}, DEF, d);
   };
+  // What the background is made of.
+  const LOOKS = { sky: 'Picture', plain: 'Sky', black: 'Black' };
   const SHOW = [['arena', 'Are.na'], ['booth', 'Photo booth'], ['memory', 'Memories'], ['note', 'Notes'], ['count', 'Counts']];
   const hour = (h) => (Math.floor(h) % 12 || 12) + ':' + p2(Math.round((h % 1) * 60)) + (h < 12 ? ' am' : ' pm');
   function part() {
@@ -233,8 +235,8 @@
         w.days.filter((d) => d.date > today()).slice(0, 4).map((d) => '<span>' + DAY[date(d.date).getDay()] + '</span><span class="g">' + Feeds.words(d.code) + '</span><span>' + d.hi + '° ' + d.lo + '°</span>').join('') + '</div>');
     },
     pictures() {
-      const l = ls.get('shown', []).filter((p) => { if (/^(own|met)-/.test(p.id)) return false; const x = Store.get('pic-' + p.id); return !(x && x.data.hide); }).slice(0, 6);
-      return page(head('Recent pictures') + '<div class="tiles">' + l.map((p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.channel || p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"')).join('') + (l.length ? '' : '<p class="none">Nothing yet</p>') + '</div>');
+      const l = ls.get('shown', []).filter((p) => { if (/^(own|met)-/.test(p.id)) return false; const x = Store.get('pic-' + p.id); return !(x && x.data.hide) && (!nightly() || (p.dark && !p.gif)); }).slice(0, 6);
+      return page(head('Recent pictures') + '<div class="tiles">' + l.map((p) => btn('go', '<div><img alt="" ' + (p.photo ? 'data-photo="' + p.photo + '"' : 'src="' + esc(p.small || p.src) + '"') + '></div><span class="s">' + esc(p.channel || p.from) + '</span>', '', ' data-to="picture?id=' + encodeURIComponent(p.id) + '"')).join('') + (l.length ? '' : '<p class="none">' + (nightly() ? 'Only dark pictures at night, and none yet' : 'Nothing yet') + '</p>') + '</div>');
     },
     picture(q) {
       const p = ls.get('shown', []).find((x) => x.id === q.id);
@@ -259,7 +261,7 @@
     settings() {
       const c = conf(), s = Store.status(), st = !s.cloud ? 'Only on this device' : !s.signedIn ? 'Signed out' : s.failing ? 'No connection' : s.waiting ? 'Saving' : 'Up to date';
       const time = (n, l) => '<div class="step"><span class="g">' + (n === 'morning' ? 'Brightness' : '') + '</span><span>' + l + ' <span class="g">&nbsp;' + hour(c[n]) + '</span></span>' + btn('hour', '−', '', ' data-k="' + n + '" data-n="-0.5" aria-label="Earlier"') + btn('hour', '+', '', ' data-k="' + n + '" data-n="0.5" aria-label="Later"') + '</div>';
-      return page(head('Settings', go('counts', 'Counts', 'g') + btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Background</span>' + btn('look', c.look === 'black' ? 'Black' : 'Sky', 'lk') + (c.look === 'black' ? '<span></span>' : btn('play', 'Play the day', 'play')) + '</div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
+      return page(head('Settings', go('counts', 'Counts', 'g') + btn('sleep', 'Sleep now')) + '<div class="set"><span class="g" style="padding-top:7px">Show</span><div class="col">' + SHOW.map((x) => btn('show', '<span>' + x[1] + '</span><span>' + (c.off[x[0]] ? 'Off' : 'On') + '</span>', 'w' + (c.off[x[0]] ? ' g' : ''), ' data-k="' + x[0] + '"')).join('') + '</div></div><div class="step"><span class="g">Background</span>' + btn('look', LOOKS[c.look] || 'Picture', 'lk') + (c.look === 'black' ? '<span></span>' : btn('play', 'Play the day', 'play')) + '</div><div class="step"><span class="g">Change every</span><span>' + c.every + ' minutes</span>' + btn('every', '−', '', ' data-n="-5" aria-label="Fewer minutes"') + btn('every', '+', '', ' data-n="5" aria-label="More minutes"') + '</div><div>' +
         time('morning', 'Morning, soft') + (c.look === 'black' ? time('day', 'Day, full') + time('evening', 'Evening, dim') : '') + time('night', 'Night, very dim') + '</div>' + rows([['Saved', st], ['Are.na', Feeds.state('arena')]]));
     }
   };
@@ -288,10 +290,18 @@
     if (s.strip) pane.appendChild(s.strip); else pane.innerHTML = s.pane || '';
     if (box) { pane.style.opacity = 0; box.appendChild(pane); pane.offsetWidth; pane.style.opacity = 1; }
     if (was) setTimeout(() => clear(was), 1600);
+    if (s.pal) recolor(s.pal);
     const c = pane.querySelector('.pat'); if (c) ascii(c, () => W.page === 'home' && !saver.classList.contains('on'));
   }
+  // Night for pictures: from about an hour after sunset until sunrise, and while the wall is dimmed.
+  const nightly = (ahead) => { const p = part(); return Sky.dark(ahead) || p === 'night' || p === 'black'; };
+  Feeds.nightIs(nightly);
+  // The colors of a photo of our own.
+  async function measure(u) { const i = new Image(); i.src = u; await i.decode(); return Match.pixels(i); }
   // ---- the sky behind everything. Text is always white and sits on boxes of see-through black.
-  let sky = null, painted = 0, playing = 0;
+  let sky = null, painted = 0, playing = 0, pal = null, box = 0;
+  const mine = () => (conf().look === 'plain' ? null : pal);
+  const setBox = (a) => document.documentElement.style.setProperty('--box', 'rgba(0,0,0,' + a.toFixed(2) + ')');
   function paintSky(force) {
     const on = conf().look !== 'black' && running, html = document.documentElement;
     html.classList.toggle('sky', on);
@@ -299,7 +309,16 @@
     if (!sky) { sky = document.createElement('canvas'); sky.id = 'sky'; sky.setAttribute('aria-hidden', 'true'); }
     const home = isPhone ? document.body : root.querySelector('#stage');
     if (home && sky.parentNode !== home) { home.insertBefore(sky, home.firstChild); force = true; }
-    if (force || Date.now() - painted > 60000) { painted = Date.now(); html.style.setProperty('--box', 'rgba(0,0,0,' + Sky.paint(sky, playing).toFixed(2) + ')'); }
+    if (force || Date.now() - painted > 60000) { painted = Date.now(); box = Sky.paint(sky, playing, mine()); setBox(box); }
+  }
+  // A new picture brings its own colors. The old background fades out over the new one, along with the old picture.
+  function recolor(p) {
+    pal = p;
+    if (!sky || !sky.parentNode || conf().look === 'black' || playing) return;
+    const old = document.createElement('canvas'), was = box; old.width = sky.width; old.height = sky.height; old.className = 'skyold'; old.getContext('2d').drawImage(sky, 0, 0);
+    sky.parentNode.insertBefore(old, sky.nextSibling); paintSky(true); setBox(Math.max(was, box));
+    old.offsetWidth; old.style.opacity = 0;
+    setTimeout(() => { old.width = 0; old.remove(); setBox(box); }, 1600);
   }
   // Runs through a whole day in about half a minute, to see it.
   function playDay() {
@@ -351,8 +370,9 @@
         const g = oldest(groups('booth'), (x) => x[0].id), u = [];
         ls.set('seen.' + g[0].id, Date.now());
         for (const p of g.slice(0, 4)) u.push(await Store.photoUrl(p.id));
-        showing({ id: 'photo-' + g[0].id, photo: g[0].id, from: 'Photo booth', title: g[0].data.taken ? ago(g[0].data.taken) : '' });
-        return { pane: '<div class="frames">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div>', html: '<div class="find"><p class="s g">Photo booth' + (g[0].data.taken ? '<br>' + ago(g[0].data.taken) : '') + '</p><div class="strip' + (u.length === 1 ? ' one' : '') + '">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div></div>' };
+        const c = await measure(u[0]).catch(() => null), dark = !!c && Match.dark(c); if (nightly() && !dark) throw new Error('too bright');
+        showing({ dark, id: 'photo-' + g[0].id, photo: g[0].id, from: 'Photo booth', title: g[0].data.taken ? ago(g[0].data.taken) : '' });
+        return { pal: c, bright: !dark, pane: '<div class="frames">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div>', html: '<div class="find"><p class="s g">Photo booth' + (g[0].data.taken ? '<br>' + ago(g[0].data.taken) : '') + '</p><div class="strip' + (u.length === 1 ? ' one' : '') + '">' + u.map((x) => '<img alt="" src="' + x + '">').join('') + '</div></div>' };
       }
     },
     memory: {
@@ -361,8 +381,9 @@
         const all = groups('memory').map((g) => g[0]), t = today(), same = all.filter((p) => p.data.taken && p.data.taken.slice(5) === t.slice(5) && p.data.taken < t && Date.now() - seenAt(p.id) > 3 * 3600000), p = oldest(same.length ? same : all, (x) => x.id);
         ls.set('seen.' + p.id, Date.now());
         const u = await Store.photoUrl(p.id);
-        showing({ id: 'photo-' + p.id, photo: p.id, from: 'Memory', title: p.data.taken ? ago(p.data.taken) : '' });
-        return { pane: '<div class="frames"><img alt="" src="' + u + '"></div>', html: '<div class="full"><img alt="" src="' + u + '"><p class="s g">' + (p.data.taken ? ago(p.data.taken) : '&nbsp;') + '</p></div>' };
+        const c = await measure(u).catch(() => null), dark = !!c && Match.dark(c); if (nightly() && !dark) throw new Error('too bright');
+        showing({ dark, id: 'photo-' + p.id, photo: p.id, from: 'Memory', title: p.data.taken ? ago(p.data.taken) : '' });
+        return { pal: c, bright: !dark, pane: '<div class="frames"><img alt="" src="' + u + '"></div>', html: '<div class="full"><img alt="" src="' + u + '"><p class="s g">' + (p.data.taken ? ago(p.data.taken) : '&nbsp;') + '</p></div>' };
       }
     },
     // Shown while a picture is on its way.
@@ -386,7 +407,7 @@
     showing(g.pic);
     const p = g.pic, c = g.canvas;
     const f = Math.min(912 / c.width, 1010 / c.height, 0.65); c.style.width = Math.round(c.width * f) + 'px';
-    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc(['Are.na', p.channel, p.title].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip: g.strip };
+    return { html: '<div class="art"><div data-canvas></div><p class="s g">' + esc(['Are.na', p.channel, p.title].filter(Boolean).join(', ').slice(0, 170)) + '</p></div>', id: p.id, canvas: c, strip: g.strip, pal: g.pal, bright: !p.dark || p.gif };
   }
   // Drifting clouds typed in characters, a few frames a second like an old terminal.
   function ascii(c, seen) {
@@ -430,7 +451,7 @@
         const k = only || (n === 5 || !bag.length ? 'loading' : bag[Math.floor(Math.random() * bag.length)]);
         try {
           const s = await SAVERS[k].make();
-          shown = { kind: k, at: Date.now(), open: s.open, night, id: s.id };
+          shown = { kind: k, at: Date.now(), open: s.open, night, id: s.id, bright: s.bright };
           const d = document.createElement('div'); d.className = 'page';
           d.innerHTML = s.html + (night ? '<p class="night" data-clock>' + clock() + '</p>' : foot());
           if (night) d.innerHTML += '<div style="position:absolute;right:56px;bottom:62px" class="nx">' + xo(today()) + '</div>';
@@ -463,7 +484,7 @@
   async function newer() {
     // When a new version is online, load it, but only while nobody is using the wall.
     try {
-      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'voice.js', 'sky.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
+      const t = (await Promise.all(['index.html', 'app.css', 'app.js', 'store.js', 'feeds.js', 'voice.js', 'match.js', 'sky.js', 'config.js'].map((f) => fetch(f, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); })))).join('');
       if (code !== null && t !== code) { if (!Voice.busy() && (isPhone ? document.hidden : W.saver)) location.reload(); return; }
       code = t;
     } catch (e) {}
@@ -471,6 +492,8 @@
   function beatMinute() {
     if (playing) return;
     paintSky();
+    // Night has come and a bright picture is still up: change it now.
+    if (shown && shown.bright && nightly()) { shown.at = 0; if (!changing) change(); }
     const c = clock();
     if (c !== lastMin) {
       lastMin = c;
@@ -518,7 +541,7 @@
       return phoneTop('More') + '<main>' + (conf().off.note ? '' : '<h2 style="margin-top:0">Notes on the wall</h2>' + n.map((i) => item({ id: i.id, text: i.data.text }, true)).join('') + form('note', 'Leave a note', 'There is soup in the fridge', '')) +
         '<h2>Photos on the wall</h2>' + btn('pickphoto', 'Add memories', 'go', ' data-k="memory"') + btn('pickphoto', 'Add a photo booth strip', 'go', ' data-k="booth"') + '<p class="msg">For a strip, pick one photo of the whole strip, or its four frames in order.</p>' + msg + '<div class="shots" style="margin-top:16px">' + ph.map((p) => btn('photo', '<img alt="" data-photo="' + p.id + '">', '', ' data-id="' + p.id + '" aria-label="Remove this photo"')).join('') + '</div>' +
         '<h2>Are.na</h2><p class="msg">' + (Feeds.board ? 'Channels that share images with your board. The list grows as the wall finds them.' : 'Channels the wall shows pictures from.') + '</p>' + c.map((i) => '<div class="line"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.title) + '</span>' + (i.shares ? '<span class="g">' + i.shares + '</span>' : '') + btn('unchannel', 'Remove', 'x', ' data-id="' + esc(i.slug) + '"') + '</div>').join('') + form('arena', 'Add a channel by its link', 'are.na/name/channel', '') +
-        '<h2>Background</h2>' + btn('look', conf().look === 'black' ? 'Black' : 'Sky', 'go') + (conf().look === 'black' ? '' : btn('play', 'Play the day', 'go')) + '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
+        '<h2>Background</h2>' + btn('look', LOOKS[conf().look] || 'Picture', 'go') + (conf().look === 'black' ? '' : btn('play', 'Play the day', 'go')) + '<h2>Saved</h2><p>' + (!s.cloud ? 'Only on this phone. Add your Supabase details to config.js to share with the wall.' : s.failing ? 'No connection. Changes are kept and will be sent.' : s.waiting ? 'Saving' : 'Up to date') + '</p>' + (s.signedIn ? btn('signout', 'Sign out', 'go g') : '') + '</main>';
     }
   };
   // Adding or changing one thing on a phone.
@@ -600,7 +623,7 @@
     show(d) { const off = Object.assign({}, conf().off); off[d.k] = !off[d.k]; Store.put('settings', { off }, 'settings'); },
     every(d) { Store.put('settings', { every: Math.max(5, Math.min(120, conf().every + Number(d.n))) }, 'settings'); },
     hour(d) { const c = conf(), o = { v: 2, morning: c.morning, night: c.night }; o[d.k] = (c[d.k] + Number(d.n) + 24) % 24; Store.put('settings', o, 'settings'); light(true); },
-    look() { Store.put('settings', { look: conf().look === 'black' ? 'sky' : 'black' }, 'settings'); paintSky(true); if (isPhone) phone(); else { draw(); light(true); } },
+    look() { Store.put('settings', { look: { sky: 'plain', plain: 'black', black: 'sky' }[conf().look] || 'plain' }, 'settings'); paintSky(true); if (isPhone) phone(); else { draw(); light(true); } },
     play: () => playDay(),
     sleep() { slept = Date.now(); rest(); light(true); },
     kind(d) { W.q.kind = d.k; draw(); },

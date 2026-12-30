@@ -121,6 +121,35 @@
     if (!p) trail = null;
     return p;
   }
+  // ---- night: only dark pictures, and nothing that moves. The app says when it is night.
+  let isNight = () => false;
+  // The next picture shows in about ten minutes, so look that far ahead.
+  const night = () => isNight(12);
+  // Every dark picture that turns up is remembered, so there is always something for the night.
+  function dusk(p) { if (p.gif) return; const l = ls.get('arena.dusk', []).filter((x) => x.id !== p.id); l.push(p); ls.set('arena.dusk', l.slice(-150)); }
+  function again() {
+    const last = ls.get('shown', []).slice(0, 8).map((p) => p.id), l = ls.get('arena.dusk', []).filter((p) => !hidden(p.id)), some = l.filter((p) => last.indexOf(p.id) < 0);
+    return l.length ? pick(some.length ? some : l) : null;
+  }
+  // Looks at small copies to find a dark one, without loading the big files.
+  async function darkOne(list, c, seen) {
+    const known = ls.get('arena.light', {}), l = list.filter((b) => !known[b.id]).sort(() => Math.random() - 0.5).slice(0, 16), hits = [];
+    for (let n = 0; n < l.length && !hits.length; n += 4) await Promise.all(l.slice(n, n + 4).map(async (b) => {
+      const s = b.image.small, u = (s && (s.src || s.src_2x)) || arenaImage(b).small; let o = '';
+      try {
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15000), r = await fetch(u, { signal: stop.signal }).finally(() => clearTimeout(t));
+        if (!r.ok) return;
+        o = URL.createObjectURL(await r.blob());
+        const i = await load(o, 10000), p = Match.pixels(i);
+        if (Match.dark(p)) { hits.push(b); dusk(Object.assign(made(b, c), { dark: true })); } else known[b.id] = 1;
+      } catch (e) {} finally { if (o) URL.revokeObjectURL(o); }
+    }));
+    const k = Object.keys(known); while (k.length > 3000) delete known[k.shift()];
+    ls.set('arena.light', known);
+    if (!hits.length) return null;
+    seen.push(hits[0].id); ls.set('arena.seen', seen.slice(-3000));
+    return made(hits[0], c);
+  }
   // Pages just read are used again for ten minutes, so a few tries in a row cost one call.
   let pages = [];
   async function contents(path) {
@@ -142,17 +171,23 @@
     if (!ok.length) return null;
     // Sharp, not too wide pictures fill the strip best, so those go first, then the next sharpest.
     const soft = (b) => { const i = b.image; return i.width && i.height ? Math.max(STRIP[0] / i.width, STRIP[1] / i.height, i.width / i.height > 1.5 ? 2 : 0) : 2; };
+    const all = ok.filter((b) => soft(b) <= 2 && !gif(b));
     ok = [STRETCH, 2].map((m) => ok.filter((b) => soft(b) <= m)).find((l) => l.length) || ok;
+    if (night()) return darkOne(all, c, seen);
     const b = pick(ok); seen.push(b.id); ls.set('arena.seen', seen.slice(-3000));
+    return made(b, c);
+  }
+  const gif = (b) => /gif/i.test(b.image.content_type || '') || /\.gif$/i.test(b.image.filename || '') || /\.gif([?#]|$)/i.test(arenaImage(b).src);
+  function made(b, c) {
     const im = arenaImage(b);
-    return { id: 'arena-' + b.id, from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
+    return { id: 'arena-' + b.id, gif: gif(b), from: 'Are.na', src: im.src, small: im.small, artist: '', title: b.title || b.generated_title || '', made: '', medium: '', channel: c.title };
   }
 
   // Loads a picture and shrinks it to the screen, so big files don't fill the iPad's memory.
-  function load(src, ms) {
+  function load(src, ms, open) {
     return new Promise((ok, no) => {
       const i = new Image(), t = setTimeout(() => { i.src = ''; no(new Error('slow')); }, ms);
-      i.decoding = 'async';
+      i.decoding = 'async'; if (open) i.crossOrigin = 'anonymous';
       i.onload = () => { clearTimeout(t); i.naturalWidth ? ok(i) : no(new Error('empty')); };
       i.onerror = () => { clearTimeout(t); no(new Error('image')); };
       i.src = src;
@@ -170,12 +205,16 @@
   }
   // Always from the full-size file. Gives nothing back when that file is too small to look sharp.
   async function canvas(p) {
-    const i = await load(p.src, 60000), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
+    // Asked for in the way that lets the wall read its colors. Failing that, just the picture.
+    const i = await load(p.src, 60000, true).catch(() => load(p.src, 60000)), w = i.naturalWidth, h = i.naturalHeight, fit = Math.min(SPOT[0] / w, SPOT[1] / h), fill = Math.max(STRIP[0] / w, STRIP[1] / h);
     if (Math.min(w, h) < LEAST) { i.src = ''; return null; }
-    const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null };
+    const f = Math.min(1, fit), got = { canvas: draw(i, w * f, h * f, 0, 0, w, h), strip: null, pal: null };
     // The strip is always filled, cropped from the middle.
     { const sw = STRIP[0] / fill, sh = STRIP[1] / fill; got.strip = draw(i, STRIP[0], STRIP[1], (w - sw) / 2, (h - sh) / 2, sw, sh); }
     i.src = '';
+    try { got.pal = Match.pixels(got.strip); } catch (e) {}
+    p.dark = !!got.pal && Match.dark(got.pal);
+    if (p.dark) dusk(p);
     return got;
   }
 
@@ -186,10 +225,11 @@
     let err = null;
     for (let n = 0; n < 9; n++) {
       let p = null;
-      try { p = !n && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await arena(n % 3); }
-      catch (e) { if (e.status === 429 || n > 3) throw e; trail = null; err = e; }
+      const dim = night();
+      try { p = dim && n > 3 ? again() : !n && !dim && kept.length && Math.random() < 0.15 ? pick(kept).data.pic : await arena(n % 3); }
+      catch (e) { if (dim) { trail = null; p = again(); } else if (e.status === 429 || n > 3) throw e; else { trail = null; err = e; } }
       if (!p) continue;
-      try { const c = await canvas(p); if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
+      try { const c = await canvas(p); if (c && night() && (!p.dark || p.gif)) { c.canvas.width = c.strip.width = 0; continue; } if (c) return Object.assign({ pic: p }, c); } catch (e) { err = e; }
     }
     if (err) throw err;
     return null;
@@ -212,5 +252,7 @@
     const n = found().length;
     return (state[k] || 'Loading') + (state[k] === 'Working' && k === 'arena' ? (n ? ', ' + n + (n === 1 ? ' channel' : ' channels') + ' so far' : ', from your own board') : '') + (why && k === 'arena' ? '. ' + why : '');
   }
-  window.Feeds = { weather, now, words, next, prepare, ready: (k) => !!ahead[k], state: status, channels, slug, board: BOARD };
+  // A bright picture that was loaded before dark never comes up after it.
+  function ready(k) { const g = ahead[k]; if (g && isNight(0) && (!g.pic.dark || g.pic.gif)) { g.canvas.width = g.strip.width = 0; ahead[k] = null; prepare(k); } return !!ahead[k]; }
+  window.Feeds = { weather, now, words, next, prepare, ready, nightIs(f) { isNight = f; }, state: status, channels, slug, board: BOARD };
 })();

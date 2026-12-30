@@ -67,7 +67,7 @@ body:active .cur{scale:.7}@media(hover:none){.cur{display:none}}@media(prefers-r
 <script>{
 let PICS=[],POOL=[];
 const $=(i)=>document.getElementById(i),NAMES=Object.keys(Match.TIMES);
-const S={time:'Midday',way:0,pic:0};
+const S=window.S={time:'Midday',way:0,pic:0};
 const esc=(t)=>String(t).replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';');
 const cal=()=>{let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d)=>'<span class="d">'+d+'</span>').join('')+'<span class="dim">30</span>';for(let i=1;i<=31;i++)h+=i===29?'<span class="t">29</span>':'<span>'+i+'</span>';return h+'<span class="dim">1</span><span class="dim">2</span><span class="dim">3</span>'};
 const CLOCK={Morning:'8:10',Midday:'12:36',Evening:'5:20',Night:'9:45'};
@@ -112,12 +112,11 @@ const BOARD=WALL.board,LEAST=WALL.smallest||1000,NOT=/nsfw|nude|naked|porn|eroti
 const get=async(path)=>{let r;try{r=await fetch('https://api.are.na/v3/'+path)}catch(e){throw new Error('no answer')}if(!r.ok)throw new Error('error '+r.status);return r.json()};
 const url=(x)=>typeof x==='string'?x:x&&(x.src_2x||x.src);
 const some=(l,n)=>l.slice().sort(()=>Math.random()-.5).slice(0,n);
-const C={read:0,small:0,nocode:0};
+const C={read:0,small:0,broken:0};
 function add(j,from){(j.data||[]).forEach((b)=>{const i=b&&b.image;if(!i)return;C.read++;
  if(!(i.width&&i.height)||Math.min(i.width,i.height)<LEAST){C.small++;return}
- if(!i.blurhash){C.nocode++;return}
- const src=url(i.large)||url(i.medium)||i.src;if(!src||!/^https:/.test(src)||POOL.some((p)=>p.id===b.id))return;
- try{POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,ratio:i.width/i.height,r:Match.read(i.blurhash,i.width/i.height)})}catch(e){C.nocode++}})}
+ const src=url(i.medium)||url(i.large)||i.src,tiny=(i.small&&(i.small.src||i.small.src_2x))||src;if(!src||!/^https:/.test(src)||POOL.some((p)=>p.id===b.id))return;
+ POOL.push({id:b.id,name:String(b.title||'Untitled').slice(0,40),from,src,tiny})})}
 async function start(){
  const say=(t)=>{$('load').textContent=t};let bad='';const by={};
  let j;try{j=await get('channels/'+BOARD+'/contents?per=100')}catch(e){say('Could not read your board: '+e.message+'. Are.na may be busy, try again in a minute.');return}
@@ -127,9 +126,13 @@ async function start(){
  const top=some(Object.values(by),99).sort((a,b)=>b.shares-a.shares).slice(0,6),n=Object.keys(by).length;
  for(let i=0;i<top.length;i++){say('Reading channels, '+(i+1)+' of '+top.length);try{add(await get('channels/'+top[i].slug+'/contents?per=50'),top[i].title)}catch(e){bad=bad||e.message}}
  const own=!POOL.length;if(own)add(j,'your own board');
- if(!POOL.length){say('No picture could be used. Read '+C.read+': '+C.small+' too small, '+C.nocode+' without a color code.'+(bad?' Lookup: '+bad+'.':''));return}
+ // Looks at a small copy of each one to get its colors.
+ let seen=0;const all=POOL.slice(),todo=all.slice(),read=async()=>{for(let p;(p=todo.shift());){await new Promise((ok)=>{const t=setTimeout(ok,15000),i=new Image();i.crossOrigin='anonymous';i.onload=()=>{try{p.r=Match.pixels(i)}catch(e){}clearTimeout(t);ok()};i.onerror=()=>{clearTimeout(t);ok()};i.src=p.tiny});say('Reading colors, '+(++seen)+' of '+all.length)}};
+ await Promise.all([1,2,3,4,5,6].map(read));
+ POOL=POOL.filter((p)=>p.r);C.broken=all.length-POOL.length;
+ if(!POOL.length){say('No picture could be used. Read '+C.read+': '+C.small+' too small, '+C.broken+' would not open.'+(bad?' Lookup: '+bad+'.':''));return}
  const dark=POOL.filter((p)=>Match.fits(p.r,'Night')).length;
- say((own?'The lookup of connected channels '+(bad?'failed ('+bad+')':'found nothing')+', so these are from your own board. ':n+' connected channels found, '+top.length+' read. ')+POOL.length+' pictures can be used, and '+dark+' are dark enough for night. Skipped '+C.small+' too small and '+C.nocode+' without a color code.');
+ say((own?'The lookup of connected channels '+(bad?'failed ('+bad+')':'found nothing')+', so these are from your own board. ':n+' connected channels found, '+top.length+' read. ')+POOL.length+' pictures can be used, and '+dark+' are dark enough for night. Skipped '+C.small+' too small and '+C.broken+' that would not open.');
  const cnt={};POOL.forEach((p)=>{cnt[p.from]=(cnt[p.from]||0)+1});
  $('from').innerHTML=(own?[{title:'your own board'}]:top).map((c)=>'<div class="from"><span>'+esc(c.title)+'</span><span>'+(c.shares?c.shares+' shared, ':'')+(cnt[c.title]||0)+' usable</span></div>').join('');
  $('all').hidden=false;deal();

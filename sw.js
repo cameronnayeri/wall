@@ -1,6 +1,6 @@
 // Newest version from the internet first, the saved one when there is none.
 const APP = 'wall-app', ART = 'wall-art', MOST = 60;
-const SHELL = ['./', 'index.html', 'app.css', 'config.js', 'store.js', 'feeds.js', 'voice.js', 'sky.js', 'app.js', 'manifest.webmanifest', 'fonts/switzer-400.woff2'];
+const SHELL = ['./', 'index.html', 'app.css', 'config.js', 'store.js', 'feeds.js', 'voice.js', 'match.js', 'sky.js', 'app.js', 'manifest.webmanifest', 'fonts/switzer-400.woff2'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(APP).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 async function shell(req) {
@@ -18,7 +18,7 @@ async function shell(req) {
 }
 async function art(req) {
   const c = await caches.open(ART), old = await c.match(req);
-  if (old) return old;
+  if (old && !(req.mode === 'cors' && old.type === 'opaque')) return old;
   const r = await fetch(req);
   if (r.ok || r.type === 'opaque') {
     await c.put(req, r.clone()).catch(() => {});

@@ -48,6 +48,17 @@
     // [minute, look]. Between two of them the sky slowly turns from one into the other.
     return (plan = { n, up, down, end, keys: [[0, black], [up - 80, black], [up - 15, dawn], [up + 45, morning], [Math.max(up + 130, 10 * 60), morning], [Math.max(mid - 20, 11.5 * 60), noon], [down - 110, noon], [down - 30, sunset], [down + 70, sunset], [down + 125, dusk], [down + 165, late], [end - 20, late], [end, black], [1440, black]] });
   }
+  // The same day for colors that come from a picture: how light they may be, and how strong.
+  const BLACK = [0, 0, 0], DAWN = [0.16, 0.5, 1.3], MORN = [0.6, 0.9, 1.35], NOON = [0.46, 0.84, 1.45], EVE = [0.25, 0.66, 1.5], NIGHT = [0.05, 0.25, 1.1];
+  const span = (p) => { const u = p.up, w = p.down; return [[0, BLACK], [u - 80, BLACK], [u - 15, DAWN], [u + 45, MORN], [Math.max(u + 130, 600), MORN], [Math.max((u + w) / 2 - 20, 690), NOON], [w - 110, NOON], [w - 30, EVE], [w + 40, EVE], [w + 90, NIGHT], [p.end - 20, NIGHT], [p.end, BLACK], [1440, BLACK]]; };
+  function room() {
+    const t = now(), k = span(day(t.d)); let i = 0;
+    while (i < k.length - 2 && t.m >= k[i + 1][0]) i++;
+    const f = ease(Math.max(0, Math.min(1, (t.m - k[i][0]) / Math.max(1, k[i + 1][0] - k[i][0])))), e = mix(k[i][1], k[i + 1][1], f);
+    return { lo: e[0], hi: e[1], c: e[2] };
+  }
+  // Night, when only dark pictures may show. It can look a few minutes ahead.
+  function dark(ahead) { const t = now(), d = day(t.d), m = (t.m + (ahead || 0)) % 1440; return m > d.down + 60 || m < d.up - 15; }
   let shift = null;
   const now = () => { const d = new Date(); return { d, m: shift === null ? d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 : shift }; };
   function look() {
@@ -64,8 +75,10 @@
   // ---- painting, with the grain of ink on newsprint
   let grain = null;
   const glow = (q, f) => 0.2126 * lin(q[0] * f) + 0.7152 * lin(q[1] * f) + 0.0722 * lin(q[2] * f);
-  function paint(c, quick) {
-    const w = quick ? 128 : 512, h = quick ? 171 : 683, s = look();
+  function paint(c, quick, pal) {
+    const w = quick ? 128 : 512, h = quick ? 171 : 683;
+    if (pal) return Match.paint(c, pal, 0, room(), w, h);
+    const s = look();
     if (c.width !== w) { c.width = w; c.height = h; }
     if (!grain) { const r = rnd(5); grain = new Float32Array(1 << 16); for (let i = 0; i < grain.length; i++) grain[i] = r() + r() - 1; }
     const g = c.getContext('2d'), im = g.createImageData(w, h), p = im.data, rows = []; let top = [0, 0, 0], most = 0;
@@ -90,5 +103,5 @@ rows.forEach((q) => { const l = glow(q, 1); if (l > most) { most = l; top = q; }
     const t = now().m, d = day(now().d), f = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
     return Math.max(0.3 * (1 - f(d.up - 30, d.up + 60)), 0.4 * f(d.down + 60, d.down + 165));
   }
-  window.Sky = { paint, dim, sun, shift(m) { shift = m; }, shifted: () => shift !== null };
+  window.Sky = { paint, dim, dark, sun, shift(m) { shift = m; }, shifted: () => shift !== null };
 })();
