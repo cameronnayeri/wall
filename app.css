@@ -326,3 +326,6 @@ button{transition:opacity .25s}button:active{opacity:.4;transition-duration:0s}
 /* the line takes the place of the x or o */
 .month .storm .xo{display:none}
 .month .storm.snow::after{background:#d3f0ff}
+.phone .ask{margin:0 0 18px;line-height:28px}.phone .ask a{display:inline-block;padding:6px 0}
+#ear p+p{margin-top:24px}
+#ear .want{font-size:40px;line-height:52px}#ear.on-phone .want{font-size:26px;line-height:34px}

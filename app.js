@@ -564,12 +564,37 @@
       (l.map((i) => item(i, true)).join('') || '<p class="none">' + NONE[kind] + '</p>') + (past ? '' : btn('add', '+ Add ' + (kind === 'event' ? 'an event' : kind === 'reminder' ? 'a reminder' : 'something to do'), 'plus', ' data-k="' + kind + '" data-day="' + k + '"')) + more + '</div>' +
       (kind === 'event' ? btn('swap', '<span>Swap x and o</span><span class="g">Today is ' + mark(today()) + '</span>', 'swap') : '') + '</main>';
   };
+  // ---- asking Claude to change this app. Each request starts a session that opens a pull request, and merging that puts it live.
+  async function askClaude(text) {
+    const f = new FormData(); f.append('ask', text);
+    const j = await Store.voice(f);
+    Store.put('ask', { text, url: /^https:\/\/claude\.ai\//.test(j.url || '') ? j.url : '', at: Date.now() });
+  }
+  let ready = null, looked = 0;
+  // What is waiting for an OK. GitHub answers this without a login, up to 60 times an hour.
+  async function pulls() {
+    if (!window.WALL.repo || Date.now() - looked < 60000) return;
+    looked = Date.now();
+    try {
+      const r = await fetch('https://api.github.com/repos/' + window.WALL.repo + '/pulls?state=open&per_page=20'); if (!r.ok) throw 0;
+      ready = (await r.json()).filter((p) => p.head && /^claude\//.test(p.head.ref) && p.head.repo && p.head.repo.full_name === window.WALL.repo).map((p) => ({ title: String(p.title), url: String(p.html_url) }));
+    } catch (e) { ready = ready || false; }
+    if (isPhone && P.tab === 'claude' && !P.sheet && !(document.activeElement && document.activeElement.value)) phone();
+  }
+  const away = (u, t) => '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>';
   const PHONE = {
+    claude() {
+      pulls();
+      const l = Store.all('ask').sort((a, b) => b.data.at - a.data.at).slice(0, 20), day = (ms) => { const d = new Date(ms); return near(key(d)) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+      return phoneTop('Claude') + '<main><h2 style="margin-top:0">Waiting for your OK</h2>' + (ready === null ? '<p class="g">Checking</p>' : ready === false ? '<p class="g">Can\u2019t check GitHub right now</p>' : ready.map((p) => '<p class="ask">' + esc(p.title) + '<br>' + away(p.url, 'Look and approve') + '</p>').join('') || '<p class="g">Nothing yet</p>') +
+        '<p class="msg">On GitHub, press Merge pull request to put it live, or Close to drop it.</p>' + form('ask', 'Ask Claude to change the wall', 'Make the clock bigger', '').replace('maxlength="200"', 'maxlength="1000"').replace('>Add<', '>Send<') + '<p class="msg" role="status">' + esc(P.msg || '') + '</p>' +
+        '<h2>Asked</h2>' + (l.map((i) => '<p class="ask">' + esc(i.data.text) + '<br><span class="g">' + day(i.data.at) + '</span>' + (i.data.url ? ' &nbsp;' + away(i.data.url, 'Watch it work') : '') + '</p>').join('') || '<p class="g">Nothing yet. You can also tell the wall: \u201cTell Claude to\u2026\u201d</p>') + '</main>';
+    },
     todo: () => phoneSection('todo'), reminders: () => phoneSection('reminder'), events: () => phoneSection('event'),
     home() {
       const t = today(), d = date(t), w = Feeds.now(), l = shop().filter((i) => !i.on);
       const block = (k, tab, rows, none) => '<section><div class="bar">' + btn('tab', NAME[k] + ' <i>&rsaquo;</i>', 'ttl', ' data-k="' + tab + '"') + btn('add', '+', 'add', ' data-k="' + k + '" aria-label="Add ' + ONE[k] + '"') + '</div>' + (rows.slice(0, 6).map((i) => item(i)).join('') || '<p class="none">' + none + '</p>') + (rows.length > 6 ? btn('tab', (rows.length - 6) + ' more', 'g more', ' data-k="' + tab + '"') : '') + '</section>';
-      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g" style="padding-right:8px">' + deg(w.temp) + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'Hearts <i>&rsaquo;</i>', 'ttl', ' data-k="hearts"') + '</div><p class="g">' + ((n) => n ? n + (n === 1 ? ' picture' : ' pictures') : 'None yet')(hearts().length) + '</p></section>' + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
+      return '<div class="top"><h1>' + DAY[d.getDay()] + ' ' + d.getDate() + ' ' + xo(t) + '</h1>' + (w ? '<span class="g" style="padding-right:8px">' + deg(w.temp) + '</span>' : '') + '</div><main>' + ['todo', 'reminder', 'event'].map((k) => block(k, PAGE[k], coming(k), 'Nothing this week')).join('') + block('shop', 'shopping', l.map((i) => ({ id: i.id, text: i.text, tick: true })), 'Nothing to buy') + '<section><div class="bar">' + btn('tab', 'Hearts <i>&rsaquo;</i>', 'ttl', ' data-k="hearts"') + '</div><p class="g">' + ((n) => n ? n + (n === 1 ? ' picture' : ' pictures') : 'None yet')(hearts().length) + '</p></section>' + (Store.cloud() ? '<section><div class="bar">' + btn('tab', 'Claude <i>&rsaquo;</i>', 'ttl', ' data-k="claude"') + '</div><p class="g">Ask for changes to the wall</p></section>' : '') + '<section><div class="bar">' + btn('tab', 'More <i>&rsaquo;</i>', 'ttl', ' data-k="more"') + '</div><p class="g">Notes, photos, Are.na</p></section></main>';
     },
     shopping() { return phoneTop('Shopping') + '<main>' + (shop().map((i) => item(Object.assign(i, { tick: true }), true)).join('') || '<p class="none">Nothing to buy</p>') + form('shop', 'Add to shopping', 'Oat milk', '') + '</main>'; },
     hearts() {
@@ -707,7 +732,7 @@
     signout() { Store.signOut(); },
     speak() {
       const s = root.querySelector('#stage');
-      Voice.open({ phone: isPhone, into: isPhone ? document.body : s, before: isPhone ? null : dim, touch() { touched = Date.now(); }, esc, today, add, date, key, near, time, swap, tick, now: clock24,
+      Voice.open({ phone: isPhone, into: isPhone ? document.body : s, before: isPhone ? null : dim, touch() { touched = Date.now(); }, esc, today, add, date, key, near, time, swap, tick, ask: askClaude, now: clock24,
         // Everything it may look at or change.
         list() {
           const out = [], put = (kind, i, more) => out.push(Object.assign({ id: i.id, kind, text: i.data.text }, more)), t = today();
@@ -758,6 +783,7 @@
       return;
     }
     f.reset(); f.elements.text.blur();
+    if (k === 'ask') { P.msg = 'Sending'; phone(); try { await askClaude(v.text); P.msg = 'Sent. It takes a few minutes.'; } catch (err) { P.msg = err.message; } if (P.tab === 'claude') phone(); return; }
     if (k === 'arena') { const s = Feeds.slug(v.text), a = (Store.get('arena') || { data: {} }).data; P.msg = s ? '' : 'That does not look like a channel link'; if (s) Store.put('arena', { added: (a.added || []).filter((x) => x !== s).concat(s), skip: (a.skip || []).filter((x) => x !== s) }, 'arena'); }
     else {
       const d = { text: v.text, made: Date.now() };

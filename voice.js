@@ -3,7 +3,7 @@
 (function () {
   const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const KIND = { todo: 'To do', shop: 'Shopping', event: 'Event', reminder: 'Reminder', note: 'Note' };
-  let seen = null, H, box = null, rec = null, stream = null, ctx = null, timer = 0, closing = 0, run = 0, undo = [];
+  let seen = null, asked = '', H, box = null, rec = null, stream = null, ctx = null, timer = 0, closing = 0, run = 0, undo = [];
 
   const show = (title, body, buttons) => {
     box.innerHTML = '<div><h1>' + title + '</h1>' + (body || '') + '</div><div class="acts">' + buttons.map((b) => '<button data-v="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>';
@@ -19,6 +19,7 @@
       if (b.dataset.v === 'stop') stop(true);
       if (b.dataset.v === 'close') close();
       if (b.dataset.v === 'again') listen();
+      if (b.dataset.v === 'ask') ask();
       if (b.dataset.v === 'undo') { undo.slice().reverse().forEach((f) => f()); close(); }
     });
     H.into.insertBefore(box, H.before || null);
@@ -53,7 +54,7 @@
     if (ctx) try { meter = ctx.createAnalyser(); meter.fftSize = 1024; buf = new Uint8Array(1024); ctx.createMediaStreamSource(s).connect(meter); } catch (e) { meter = null; }
     rec.onstop = () => { const type = rec.mimeType || 'audio/mp4'; rec = null; quiet(); if (me === run) { if (sure && !heard) fail('Didn\u2019t hear anything'); else send(new Blob(parts, { type }), me); } };
     rec.start();
-    show('Listening', '<i class="level"></i><p class="g">Try \u201cAdd dishes to tomorrow\u201d, \u201cMove the dentist to Friday at 3\u201d, \u201cDelete oat milk\u201d or \u201cWhat\u2019s on Monday?\u201d</p>', [['stop', 'Done'], ['close', 'Cancel']]);
+    show('Listening', '<i class="level"></i><p class="g">Try \u201cAdd dishes to tomorrow\u201d, \u201cMove the dentist to Friday at 3\u201d, \u201cDelete oat milk\u201d \u201cWhat\u2019s on Monday?\u201d or \u201cTell Claude to make the clock bigger\u201d</p>', [['stop', 'Done'], ['close', 'Cancel']]);
     timer = setInterval(() => {
       const t = Date.now();
       if (meter) {
@@ -78,17 +79,28 @@
     const f = new FormData();
     f.append('audio', blob, 'clip.' + (/webm/.test(blob.type) ? 'webm' : /ogg/.test(blob.type) ? 'ogg' : 'mp4'));
     f.append('info', JSON.stringify({ calendar: cal.join('\n') + '\nLater dates follow on from these.', now: H.now(), open: list }));
-    seen = null;
+    seen = null; asked = '';
     let j;
     try { j = await Store.voice(f); } catch (e) { if (me === run) fail(e.message); return; }
     if (me !== run) return;
     const did = (Array.isArray(j.actions) ? j.actions : []).slice(0, 20).map((a) => apply(a, list)).filter(Boolean);
+    // A request to Claude waits for a tap, since it starts real work and may have been misheard.
+    if (asked && !did.length) {
+      show('Ask Claude?', '<p class="want">' + H.esc(asked) + '</p><p class="g">You approve it on your phone before it goes live</p>', [['ask', 'Send'], ['again', 'Say it again'], ['close', 'Cancel']]); closing = setTimeout(close, 60000); return;
+    }
     // A question opens the right page instead of a list of changes.
     if (seen && !did.length) { const s = seen; close(); H.go(s[0], s[1]); return; }
     const said = j.said ? '<p class="g">\u201c' + H.esc(j.said.slice(0, 200)) + '\u201d</p>' : '';
     if (!did.length) { show(j.said ? 'Didn\u2019t find anything to do' : 'Didn\u2019t hear anything', said, [['again', 'Try again'], ['close', 'Close']]); closing = setTimeout(close, 15000); return; }
     show('Done', '<div class="did">' + did.slice(0, 8).map((d) => '<span class="g">' + d[0] + '</span><span>' + H.esc(d[1]) + (d[2] ? '<br><span class="g">' + H.esc(d[2]) + '</span>' : '') + '</span>').join('') + '</div>' + (did.length > 8 ? '<p class="g">and ' + (did.length - 8) + ' more</p>' : ''), [['close', 'OK'], ['undo', 'Undo'], ['again', 'Say more']]);
     closing = setTimeout(close, 12000);
+  }
+
+  async function ask() {
+    const me = ++run, text = asked; clearTimeout(closing); show('Sending', '<p class="want">' + H.esc(text) + '</p>', [['close', 'Close']]);
+    try { await H.ask(text); } catch (e) { if (me === run) fail(e.message); return; }
+    if (me !== run) return;
+    show('Sent to Claude', '<p class="want">' + H.esc(text) + '</p><p class="g">It takes a few minutes. Then it waits for your OK on your phone, under Claude</p>', [['close', 'OK']]); closing = setTimeout(close, 12000);
   }
 
   // Never trust what comes back: check every field before it goes on a list.
@@ -99,6 +111,7 @@
     const t = H.today(), text = String(a.text || '').trim().slice(0, 120), real = (k) => /^\d{4}-\d\d-\d\d$/.test(k || '') && H.key(H.date(k)) === k;
     const day = real(a.date) ? a.date : '', clock = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.time || '') ? a.time : '';
     const when = (k, d) => k === 'todo' ? (d.date ? H.near(d.date) : 'No day set') : k === 'event' ? H.near(d.date) + (d.time ? ', ' + H.time(d.time) + (d.time < '12' ? ' am' : ' pm') : '') : k === 'reminder' ? (d.next ? H.near(d.next) : '') + (d.every && d.every !== 'once' ? ', ' + H.every(d.every).toLowerCase() : '') : '';
+    if (act === 'claude') { asked = String(a.text || '').trim().slice(0, 1000); return null; }
     if (act === 'swap') { H.swap(); undo.push(H.swap); return ['Swapped', 'x and o', '']; }
     if (act === 'show') { seen = [KIND[kind] ? kind : 'event', day]; return null; }
     if (act === 'add') {

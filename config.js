@@ -14,5 +14,6 @@ window.WALL = {
     ['tech-n-jza7yp0_0', 'Tech'],
     ['objects-dooj20j30bu', 'Objects']
   ],
+  repo: 'cameronnayeri/wall',   // where changes made by Claude wait for your OK.
   smallest: 1000               // skip pictures with a side shorter than this, in pixels.
 };
